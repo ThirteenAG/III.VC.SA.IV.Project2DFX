@@ -2,7 +2,7 @@
   "plugin.name": "Project2DFX",
   "page.lights": "Distant Lights",
   "RenderLodLights": "Distant Lights",
-  "RenderLodLights.description": "Street lamps and other lights glow far across the city at night, as on the console versions. Off: the game's own distant lights.",
+  "RenderLodLights.description": "Street lamps and other lights glow far across the city at night. Off: the game's own distant lights.",
   "CoronaRadiusMultiplier": "Light Size",
   "CoronaRadiusMultiplier.description": "Multiplier of the size of the distant lights.",
   "CoronaAlphaMultiplier": "Light Brightness",

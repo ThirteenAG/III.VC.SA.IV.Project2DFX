@@ -2,7 +2,7 @@
   "plugin.name": "Project2DFX",
   "page.lights": "Ferne Lichter",
   "RenderLodLights": "Ferne Lichter",
-  "RenderLodLights.description": "Straßenlaternen und andere Lichter leuchten nachts weit über die Stadt, wie in den Konsolenversionen. Aus: die fernen Lichter des Spiels.",
+  "RenderLodLights.description": "Straßenlaternen und andere Lichter leuchten nachts weit über die Stadt. Aus: die fernen Lichter des Spiels.",
   "CoronaRadiusMultiplier": "Lichtgröße",
   "CoronaRadiusMultiplier.description": "Multiplikator der Größe der fernen Lichter.",
   "CoronaAlphaMultiplier": "Lichthelligkeit",

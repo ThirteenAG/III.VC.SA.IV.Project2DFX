@@ -2,7 +2,7 @@
   "plugin.name": "Project2DFX",
   "page.lights": "Luces a lo lejos",
   "RenderLodLights": "Luces a lo lejos",
-  "RenderLodLights.description": "De noche, las farolas y otras luces brillan a lo lejos por toda la ciudad, como en las versiones de consola. Desactivado: las luces lejanas del juego.",
+  "RenderLodLights.description": "De noche, las farolas y otras luces brillan a lo lejos por toda la ciudad. Desactivado: las luces lejanas del juego.",
   "CoronaRadiusMultiplier": "Tamaño de las luces",
   "CoronaRadiusMultiplier.description": "Multiplicador del tamaño de las luces lejanas.",
   "CoronaAlphaMultiplier": "Brillo de las luces",

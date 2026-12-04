@@ -2,7 +2,7 @@
   "plugin.name": "Project2DFX",
   "page.lights": "Luci distanti",
   "RenderLodLights": "Luci distanti",
-  "RenderLodLights.description": "Di notte lampioni e altre luci brillano lontano attraverso la città, come nelle versioni console. Disattivato: le luci distanti del gioco.",
+  "RenderLodLights.description": "Di notte lampioni e altre luci brillano lontano attraverso la città. Disattivato: le luci distanti del gioco.",
   "CoronaRadiusMultiplier": "Dimensione delle luci",
   "CoronaRadiusMultiplier.description": "Moltiplicatore della dimensione delle luci distanti.",
   "CoronaAlphaMultiplier": "Luminosità delle luci",

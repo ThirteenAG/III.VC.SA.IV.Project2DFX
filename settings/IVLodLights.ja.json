@@ -2,7 +2,7 @@
   "plugin.name": "Project2DFX",
   "page.lights": "遠くの光",
   "RenderLodLights": "遠くの光",
-  "RenderLodLights.description": "夜、街灯などの光が街のはるか遠くまで輝きます（コンソール版と同様）。オフ：ゲーム本来の遠くの光。",
+  "RenderLodLights.description": "夜、街灯などの光が街のはるか遠くまで輝きます。オフ：ゲーム本来の遠くの光。",
   "CoronaRadiusMultiplier": "光の大きさ",
   "CoronaRadiusMultiplier.description": "遠くの光の大きさの倍率。",
   "CoronaAlphaMultiplier": "光の明るさ",

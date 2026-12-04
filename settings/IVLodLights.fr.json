@@ -2,7 +2,7 @@
   "plugin.name": "Project2DFX",
   "page.lights": "Lumières lointaines",
   "RenderLodLights": "Lumières lointaines",
-  "RenderLodLights.description": "Les réverbères et autres lumières brillent loin à travers la ville la nuit, comme sur les versions console. Désactivé : les lumières lointaines du jeu.",
+  "RenderLodLights.description": "Les réverbères et autres lumières brillent loin à travers la ville la nuit. Désactivé : les lumières lointaines du jeu.",
   "CoronaRadiusMultiplier": "Taille des lumières",
   "CoronaRadiusMultiplier.description": "Multiplicateur de la taille des lumières lointaines.",
   "CoronaAlphaMultiplier": "Luminosité des lumières",
