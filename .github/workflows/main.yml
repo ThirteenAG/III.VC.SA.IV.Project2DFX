@@ -36,6 +36,7 @@ concurrency:
 
 permissions:
   contents: write
+  id-token: write      # GitHub Actions OIDC token: publishes the settings descriptions to fusionfix.io
 
 jobs:
   build:
@@ -177,3 +178,32 @@ jobs:
         "## Releases`n`n| Release | Result | |`n|---|---|---|`n" + ($results -join "`n") | Out-File -Append $env:GITHUB_STEP_SUMMARY
         $results | ForEach-Object { Write-Output $_ }
         if ($results -match 'FAILED') { exit 1 }
+
+    # The settings description inside each plugin, published to fusionfix.io (IIILodLights, VCLodLights, SALodLights,
+    # IVLodLights): dev on pushes to master, release for the games released above (the site checks the zip against
+    # the release's asset). A refused upload only warns.
+    - name: Publish the settings descriptions to fusionfix.io
+      if: |
+        github.repository == 'ThirteenAG/III.VC.SA.IV.Project2DFX' && github.ref_name == 'master' &&
+        (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      continue-on-error: true
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        RELEASE: ${{ github.event.inputs.release }}
+        FIXES: IIILodLights,VCLodLights,SALodLights,IVLodLights
+      run: |
+        python -m pip install --quiet pefile==2024.8.26
+        $failed = $false
+        if ($env:GITHUB_EVENT_NAME -eq 'push')
+        {
+          python .github/publish-settings.py --channel dev --zips "data/*.Project2DFX.zip" --fixes $env:FIXES
+          if ($LASTEXITCODE -ne 0) { $failed = $true }
+        }
+        if ($env:RELEASE -and $env:RELEASE -ne 'none')
+        {
+          $tags = if ($env:RELEASE -eq 'all') { 'gta3,gtavc,gtasa,gtaiv' } else { $env:RELEASE }
+          python .github/publish-settings.py --channel release --zips "data/*.Project2DFX.zip" --fixes $env:FIXES --tags $tags
+          if ($LASTEXITCODE -ne 0) { $failed = $true }
+        }
+        if ($failed) { exit 1 }
