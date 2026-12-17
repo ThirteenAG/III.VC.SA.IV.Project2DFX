@@ -74,8 +74,9 @@ inline constexpr uint32_t words33[]={0x00005825u,0x44886800u,0x30E700FFu,0x34080
 inline constexpr uint8_t masks33[]={0,0,0,0,2,0,0,0,0,0,0,1};
 inline constexpr uint32_t words34[]={0x00005825u,0x44886800u,0x30E700FFu,0x340800FFu,0x0C000000u,0xAFA0000Cu,0xC7B403B8u,0xC7B603BCu,0xC7B803C0u,0xC7BA03C4u,0xC7BC03C8u,0x8FB003CCu};
 inline constexpr uint8_t masks34[]={0,0,0,0,2,0,0,0,0,0,0,0};
-inline constexpr uint32_t words35[]={0x460C7303u,0x46006000u,0x03E00008u,0x00000000u,0x27BDFFD0u,0xE7B40010u,0xE7B60014u,0xAFB00018u,0xAFB1001Cu,0xAFB20020u,0xAFB30024u,0xAFBF0028u};
-inline constexpr uint8_t masks35[]={0,0,0,0,0,0,0,0,0,0,0,0};
+// CSprite::CalcScreenCoors, called for every light; its first two words may be a hook.
+inline constexpr uint32_t words35[]={0x460C7303u,0x46006000u,0x03E00008u,0x00000000u,0x00000000u,0x00000000u,0xE7B60014u,0xAFB00018u,0xAFB1001Cu,0xAFB20020u,0xAFB30024u,0xAFBF0028u};
+inline constexpr uint8_t masks35[]={0,0,0,0,3,3,0,0,0,0,0,0};
 inline constexpr uint32_t words36[]={0x44846800u,0xE78C0000u,0x03E00008u,0xE78D0000u,0x27BDFFF0u,0x8F840000u,0xAFB00000u,0xAFB10004u,0xAFBF0008u,0x18800021u,0x00000000u,0x8F850000u};
 inline constexpr uint8_t masks36[]={0,1,0,1,0,1,0,0,0,0,0,1};
 inline constexpr uint32_t words37[]={0x8FB6005Cu,0x8FBF0060u,0x03E00008u,0x27BD0070u,0x27BDFF90u,0xAFB1004Cu,0x30B100FFu,0xAFB00048u,0xAFB30054u,0x309000FFu,0x00079C00u,0x3C053F00u};

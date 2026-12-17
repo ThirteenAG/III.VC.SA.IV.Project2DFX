@@ -32,8 +32,11 @@ struct NativeImage {
         return result;
     }
 };
+// Masks: 1 keeps the opcode and registers, 2 the opcode, 3 nothing. Mask 3
+// covers the entry of a game function that is only called from here: Fusion
+// Fix replaces it with a jump to its own hook, and the call goes through it.
 inline uint32_t instructionMask(uint8_t mask) {
-    return mask == 1 ? 0xFFFF0000u : mask == 2 ? 0xFC000000u : 0xFFFFFFFFu;
+    return mask == 1 ? 0xFFFF0000u : mask == 2 ? 0xFC000000u : mask == 3 ? 0u : 0xFFFFFFFFu;
 }
 inline bool matches(const NativeImage& image, uintptr_t at, const AddressRule& rule) {
     if (!image.contains(at, size_t(rule.count) * 4)) return false;
