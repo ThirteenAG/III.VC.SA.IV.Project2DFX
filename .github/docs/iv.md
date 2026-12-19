@@ -9,7 +9,7 @@
 
 ## Settings
 
-- **Distant Lights** turns the lights on or off; with Fusion Fix it is on the Plugins page of the game's menu and in Fusion Fix's overlay (Ctrl+F10).
+- **Distant Lights** turns the lights on or off; with Fusion Fix it is on the Plugins page of the game's menu.
 - Light size, brightness, growth with distance, draw distance and hiding the game's own distant lights are in `IVLodLights.cfg` and in FusionFixHub. Changes apply at once while the game runs.
 - The settings file is written next to the plugin on the first start; an old `IVLodLights.ini` isn't read.
 
