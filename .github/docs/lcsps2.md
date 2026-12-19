@@ -4,7 +4,7 @@
 
 ## Installation
 
-- Download and install [PCSX2-Fork-With-Plugins](https://github.com/ASI-Factory/PCSX2-Fork-With-Plugins/releases/tag/latest).
+- Download and install [PCSX2F](https://github.com/ASI-Factory/PCSX2-Fork-With-Plugins/releases/tag/latest).
 - Download [LCS.Project2DFX](https://github.com/ThirteenAG/III.VC.SA.IV.Project2DFX/releases/download/gtalcsps2/GTALCS.PCSX2F.Project2DFX.zip) and unpack the content of archive to PCSX2F root dir, where the exe is located.
 
 Official website: https://fusionfix.io/p2dfx

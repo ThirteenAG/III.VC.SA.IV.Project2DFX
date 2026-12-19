@@ -21,6 +21,8 @@
 - **Distant Traffic** - distant cars and boats, as lights or as 3D vehicles
 - **Shadows** - shadows under street lamps and traffic lights, and of cars and people, drawn much farther
 - **Volumetric Light Cones** - light beams are rendered as volumetric cones across the city at night
+- **Distant Light Pools** - distant street lamps light the ground under them with a soft pool of light
+- **Effects** - varied explosions, and bullet traces instead of smoke trails
 
 </td>
 <td width="42%" valign="middle" align="center">
@@ -74,7 +76,7 @@
 
 Game version 1.0 US is required.
 
-1. Download and install [GTAVC Widescreen Fix](http://thirteenag.github.io/wfp#gtavc) - it includes the required [ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader).
+1. Download and install [GTA Vice City Fusion Fix](https://fusionfix.io/games/gtavc/) - it includes the required [ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader).
 2. Download [VC.Project2DFX](https://github.com/ThirteenAG/III.VC.SA.IV.Project2DFX/releases/download/gtavc/VC.Project2DFX.zip).
 3. Put all the files into the `scripts` folder.
 4. Launch the game.

@@ -85,7 +85,7 @@ III, Vice City and San Andreas offer separate Draw Distance and View Distance co
 
 ## Installation
 
-1. Install the game's Widescreen Fix ([GTA III](http://thirteenag.github.io/wfp#gta3) · [Vice City](http://thirteenag.github.io/wfp#gtavc) · [San Andreas](http://thirteenag.github.io/wfp#gtasa)) or [GTAIV Fusion Fix](https://github.com/ThirteenAG/GTAIV.EFLC.FusionFix#readme) - they include the required [ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader).
+1. Install the game's Fusion Fix ([GTA III](https://fusionfix.io/games/gta3/) · [Vice City](https://fusionfix.io/games/gtavc/) · [San Andreas](https://fusionfix.io/games/gtasa/)) or [GTAIV Fusion Fix](https://github.com/ThirteenAG/GTAIV.EFLC.FusionFix#readme) - they include the required [ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader).
 2. Download the plugin for your game from the [Releases](https://github.com/ThirteenAG/III.VC.SA.IV.Project2DFX/releases) page.
 3. Put all the files into the `scripts` folder (`plugins` folder for GTA IV).
 4. Launch the game and enjoy the view.
