@@ -269,15 +269,15 @@ CPathFindFacade GetPaths()
     {
         uintptr_t pathsAddress = (uintptr_t)ThePaths.get_ptr();
         //FACADE_SET_MEMBER_OFFSET(CPathFindFacade, m_pathNodes, pathsAddress);
-        FACADE_SET_MEMBER_OFFSET(CPathFindFacade, m_carPathLinks, injector::ReadMemory<uintptr_t>(0x454FCE) - pathsAddress);
-        FACADE_SET_MEMBER_OFFSET(CPathFindFacade, m_mapObjects, injector::ReadMemory<uintptr_t>(0x437044) - pathsAddress);
-        FACADE_SET_MEMBER_OFFSET(CPathFindFacade, m_objectFlags, injector::ReadMemory<uintptr_t>(0x437358) - pathsAddress);
-        FACADE_SET_MEMBER_OFFSET(CPathFindFacade, m_connections, injector::ReadMemory<uintptr_t>(0x42E2F6) - pathsAddress);
+        FACADE_SET_MEMBER_OFFSET(CPathFindFacade, m_carPathLinks, *hook::get_pattern<uintptr_t>("8B 44 24 18 D9 85", 6) - pathsAddress);
+        FACADE_SET_MEMBER_OFFSET(CPathFindFacade, m_mapObjects, *hook::get_pattern<uintptr_t>("8B 04 BD ? ? ? ? 89 44 24 14", 3) - pathsAddress);
+        FACADE_SET_MEMBER_OFFSET(CPathFindFacade, m_objectFlags, *hook::get_pattern<uintptr_t>("0F B6 81 ? ? ? ? 83 E0 02", 3) - pathsAddress);
+        FACADE_SET_MEMBER_OFFSET(CPathFindFacade, m_connections, *hook::get_pattern<uintptr_t>("C1 E2 05 0F BE 82", 0x23) - pathsAddress);
         //FACADE_SET_MEMBER_OFFSET(CPathFindFacade, m_anDistances, injector::ReadMemory<uintptr_t>(0x) - pathsAddress);
-        FACADE_SET_MEMBER_OFFSET(CPathFindFacade, m_connectionFlags, injector::ReadMemory<uintptr_t>(0x455210) - pathsAddress);
-        FACADE_SET_MEMBER_OFFSET(CPathFindFacade, m_carPathConnections, injector::ReadMemory<uintptr_t>(0x42E30F) - pathsAddress);
+        FACADE_SET_MEMBER_OFFSET(CPathFindFacade, m_connectionFlags, *hook::get_pattern<uintptr_t>("8D 2C 1A 0F B6 85", 6) - pathsAddress);
+        FACADE_SET_MEMBER_OFFSET(CPathFindFacade, m_carPathConnections, *hook::get_pattern<uintptr_t>("0F BF 34 45 ? ? ? ? 8D 34 76", 4) - pathsAddress);
 
-        uintptr_t numPathNodesAddress = injector::ReadMemory<uintptr_t>(0x4550B4) - pathsAddress;
+        uintptr_t numPathNodesAddress = *hook::get_pattern<uintptr_t>("A1 ? ? ? ? 83 4C 24 10 FF", 1) - pathsAddress;
         FACADE_SET_MEMBER_OFFSET(CPathFindFacade, m_numPathNodes, numPathNodesAddress);
         FACADE_SET_MEMBER_OFFSET(CPathFindFacade, m_numCarPathNodes, numPathNodesAddress + 0x4);
         FACADE_SET_MEMBER_OFFSET(CPathFindFacade, m_numPedPathNodes, numPathNodesAddress + 0x8);

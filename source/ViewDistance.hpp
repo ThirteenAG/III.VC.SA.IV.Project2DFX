@@ -16,7 +16,7 @@ namespace ViewDistance
     static safetyhook::MidHook waterRangeHook;
     static uintptr_t waterRangeOffset{};
 
-    void InstallWaterRange(uintptr_t address, uintptr_t offset)
+    void InstallWaterRange(void* address, uintptr_t offset)
     {
         waterRangeOffset = offset;
         waterRangeHook = safetyhook::create_mid(address, [](SafetyHookContext& context)
@@ -31,15 +31,6 @@ namespace ViewDistance
             if (std::isfinite(radius))
                 range = std::max(range, radius);
         });
-    }
-
-    void InstallWater()
-    {
-        const auto camera{ reinterpret_cast<uintptr_t>(TheCamera.operator->()) };
-        if (camera == 0x7E4688)
-            InstallWaterRange(0x5C1845, 0x28);
-        else if (camera == 0x6FACF8)
-            InstallWaterRange(0x555645, 0x68);
     }
 
     void Restore()
@@ -109,7 +100,6 @@ namespace ViewDistance
 
     void InstallCamera(void* call)
     {
-        InstallWater();
         processCamera = reinterpret_cast<decltype(processCamera)>(injector::GetBranchDestination(call).as_int());
         injector::MakeCALL(call, ProcessCamera, true);
     }

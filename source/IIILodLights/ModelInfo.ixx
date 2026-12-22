@@ -1,6 +1,8 @@
 module;
 #include <cstdint>
 #include "rw.h"
+#include "injector/injector.hpp"
+#include "Hooking.Patterns.h"
 
 export module ModelInfo;
 
@@ -202,19 +204,27 @@ export namespace CModelInfo
 
     void ReleasePoolTexture(RwTexture* texture)
     {
-        reinterpret_cast<int(__cdecl*)(RwTexture*)>(0x5A7330)(texture);
+        static auto RwTextureDestroy = (int(__cdecl*)(RwTexture*))injector::GetBranchDestination(hook::get_pattern("59 5B C3 6A 10 E8", -0xF)).as_int();
+        RwTextureDestroy(texture);
     }
 
     RwTexture* FindPoolTexture(const char* name)
     {
-        const int slot{ reinterpret_cast<int(__cdecl*)(const char*)>(0x5275D0)("particle") };
+        static auto FindTxdSlot = (int(__cdecl*)(const char*))hook::get_pattern("8B 51 04 0F B6 1C 02", -0x2A);
+        static auto PushCurrentTxd = (void(__cdecl*)())hook::get_pattern("C3 00 00 00 00 00 00 00 00 00 53 56 8B 35", -0x26);
+        static auto SetCurrentTxd = (void(__cdecl*)(int))hook::get_pattern("03 1E 8B 03 50 E8", -0x2A);
+        static auto PopCurrentTxd = (void(__cdecl*)())hook::get_pattern("8D 1C 5B 01 C3 03 1E FF 43 04", -0x45);
+        static auto RwTexDictionaryGetCurrent = (void*(__cdecl*)())injector::GetBranchDestination(hook::get_pattern("83 EC 48 E8 ? ? ? ? 89 C6", 3)).as_int();
+        static auto RwTexDictionaryFindNamedTexture = (RwTexture*(__cdecl*)(void*, const char*))injector::GetBranchDestination(hook::get_pattern("85 F6 74 0B 53 56 E8", 6)).as_int();
+
+        const int slot{ FindTxdSlot("particle") };
         if (slot < 0)
             return nullptr;
-        reinterpret_cast<void(__cdecl*)()>(0x527900)();
-        reinterpret_cast<void(__cdecl*)(int)>(0x5278C0)(slot);
-        void* dictionary{ reinterpret_cast<void*(__cdecl*)()>(0x5A7570)() };
-        RwTexture* result{ dictionary ? reinterpret_cast<RwTexture*(__cdecl*)(void*, const char*)>(0x5A74D0)(dictionary, name) : nullptr };
-        reinterpret_cast<void(__cdecl*)()>(0x527910)();
+        PushCurrentTxd();
+        SetCurrentTxd(slot);
+        void* dictionary{ RwTexDictionaryGetCurrent() };
+        RwTexture* result{ dictionary ? RwTexDictionaryFindNamedTexture(dictionary, name) : nullptr };
+        PopCurrentTxd();
         return result;
     }
 }

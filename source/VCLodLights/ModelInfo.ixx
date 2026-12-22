@@ -1,6 +1,8 @@
 module;
 #include <cstdint>
 #include "rw.h"
+#include "injector/injector.hpp"
+#include "Hooking.Patterns.h"
 
 export module ModelInfo;
 
@@ -361,19 +363,27 @@ export namespace CModelInfo
 
     void ReleasePoolTexture(RwTexture* texture)
     {
-        reinterpret_cast<int(__cdecl*)(RwTexture*)>(0x64DEC0)(texture);
+        static auto RwTextureDestroy = (int(__cdecl*)(RwTexture*))hook::get_pattern("8B C2 89 56 54 85 C0", -0x9);
+        RwTextureDestroy(texture);
     }
 
     RwTexture* FindPoolTexture(const char* name)
     {
-        const int slot{ reinterpret_cast<int(__cdecl*)(const char*)>(0x580D70)("particle") };
+        static auto FindTxdSlot = (int(__cdecl*)(const char*))hook::get_pattern("57 55 31 C0 83 EC 18", -0x8);
+        static auto PushCurrentTxd = (void(__cdecl*)())hook::get_pattern("01 C3 03 1E FF 43 04", 0x38);
+        static auto SetCurrentTxd = (void(__cdecl*)(int))hook::get_pattern("03 1E 8B 03 50 E8", -0x2A);
+        static auto PopCurrentTxd = (void(__cdecl*)())hook::get_pattern("59 C3 00 00 00 00 00 00 00 00 00 E8", -0x15);
+        static auto RwTexDictionaryGetCurrent = (void*(__cdecl*)())hook::get_pattern("53 55 8D 1C 01 56 57", -0x1E);
+        static auto RwTexDictionaryFindNamedTexture = (RwTexture*(__cdecl*)(void*, const char*))hook::get_pattern("57 8B 18 89 44 24 14", -0xA);
+
+        const int slot{ FindTxdSlot("particle") };
         if (slot < 0)
             return nullptr;
-        reinterpret_cast<void(__cdecl*)()>(0x580AC0)();
-        reinterpret_cast<void(__cdecl*)(int)>(0x580AD0)(slot);
-        void* dictionary{ reinterpret_cast<void*(__cdecl*)()>(0x64E100)() };
-        RwTexture* result{ dictionary ? reinterpret_cast<RwTexture*(__cdecl*)(void*, const char*)>(0x64E060)(dictionary, name) : nullptr };
-        reinterpret_cast<void(__cdecl*)()>(0x580AA0)();
+        PushCurrentTxd();
+        SetCurrentTxd(slot);
+        void* dictionary{ RwTexDictionaryGetCurrent() };
+        RwTexture* result{ dictionary ? RwTexDictionaryFindNamedTexture(dictionary, name) : nullptr };
+        PopCurrentTxd();
         return result;
     }
 }

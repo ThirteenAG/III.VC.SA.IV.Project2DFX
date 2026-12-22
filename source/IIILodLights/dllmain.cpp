@@ -288,7 +288,9 @@ namespace CWorld
 
 bool ExteriorView()
 {
-    return CGame::currArea == 0 && !*reinterpret_cast<bool*>(0x95CCF5);
+    // CCutsceneMgr::ms_running
+    static bool* cutsceneRunning = *hook::get_pattern<bool*>("59 75 43 80 3D ? ? ? ? 00", 5);
+    return CGame::currArea == 0 && !*cutsceneRunning;
 }
 
 #include "../ViewDistance.hpp"
@@ -401,7 +403,7 @@ void ApplyMemoryPatches()
             CMovingThings::RenderDistantCarImpostors();
     });
 
-    pattern = hook::pattern("BE B0 F6 62 00");
+    pattern = hook::pattern("BE ? ? ? ? 8D 80 00 00 00 00");
     static auto CMovingThingsRenderHook = safetyhook::create_mid(pattern.get_first(), [](SafetyHookContext& regs)
     {
         if (bRenderLodLights)
@@ -446,59 +448,67 @@ void ApplyMemoryPatches()
     });
 
     // Shadows: the game's distances times ShadowDistance, the intensities Project2DFX was tuned with
-    static float fTrafficLightsShadowsDrawDistance = **(float**)(0x455E3F + 0x2) * fShadowDistance;
-    injector::WriteMemory(0x455E3F + 0x2, &fTrafficLightsShadowsDrawDistance, true);
-    injector::WriteMemory(0x455F2D + 0x2, &fTrafficLightsShadowsDrawDistance, true);
+    auto trafficLightsDistance = hook::get_pattern<float*>("D9 01 D8 0A 83 C4 44", 0x45);
+    static float fTrafficLightsShadowsDrawDistance = **trafficLightsDistance * fShadowDistance;
+    injector::WriteMemory(trafficLightsDistance, &fTrafficLightsShadowsDrawDistance, true);
+    injector::WriteMemory(hook::get_pattern("8B 44 24 68 50 56 E9", 0x29), &fTrafficLightsShadowsDrawDistance, true);
 
-    for (auto address : { 0x5F00E0, 0x5EDF3C, 0x5FB214 })
+    auto poolDistance = *hook::get_pattern<float*>("89 44 24 28 FF 35", 0x12);
+    for (auto address : { *hook::get_pattern<float*>("DB 44 24 38 FF 35", 0x14), *hook::get_pattern<float*>("FF 35 ? ? ? ? D8 4C 24 1C", 2), poolDistance })
     {
-        ProtectedGameRef<float> distance((float*)address);
+        ProtectedGameRef<float> distance(address);
         distance = distance * fShadowDistance;
     }
 
+    auto poolColour = *hook::get_pattern<float*>("6A 01 6A 02 D8 0D", 6);
     if (fStaticShadowsIntensity)
-        injector::WriteMemory<float>(0x5FB304, fStaticShadowsIntensity, true);
+        injector::WriteMemory<float>(poolColour, fStaticShadowsIntensity, true);
 
     // The game's lamp coronas and light pools, which the distant ones hand over to
-    CLODLights::ConfigureLightVolumes(0x662EF0);
-    static auto lightVolumeRenderHook = safetyhook::create_mid(reinterpret_cast<void*>(0x48E059), [](SafetyHookContext&)
+    CLODLights::ConfigureLightVolumes(*hook::get_pattern<uintptr_t>("5F 5E 5B C3 A1 ? ? ? ? 53", 5));
+    static auto lightVolumeRenderHook = safetyhook::create_mid(hook::get_pattern("E8 ? ? ? ? C3 00 00 00 00 00 00 00 00 00 00 00 00 00 E8", -0x14), [](SafetyHookContext&)
     {
         if (bRenderLodLights)
             CLODLights::RenderPools();
     });
 
     GameLights::fTrafficRange = fTrafficLightsShadowsDrawDistance;
-    GameLights::fPoolRange = *reinterpret_cast<float*>(0x5FB214);
-    GameLights::fPoolColour = *reinterpret_cast<float*>(0x5FB304);
-    static auto ProcessLightsForEntityHook = safetyhook::create_mid(reinterpret_cast<void*>(0x4FA530), [](SafetyHookContext& regs)
+    GameLights::fPoolRange = *poolDistance;
+    GameLights::fPoolColour = *poolColour;
+    static auto ProcessLightsForEntityHook = safetyhook::create_mid(hook::get_pattern("C3 D9 45 2C D8 1D", -0x24), [](SafetyHookContext& regs)
     {
         LampEntities::MarkProcessed(reinterpret_cast<CEntity*>(regs.ecx)->GetPosition());
     });
     if (fStaticShadowsIntensity)
-        injector::WriteMemory<int>(0x4FACE6, 255, true);
+        injector::WriteMemory<int>(hook::get_pattern("50 68 80 00 00 00 50", 2), 255, true);
     if (fTrafficLightsShadowsIntensity)
-        injector::WriteMemory<float>(0x5F00EC, fTrafficLightsShadowsIntensity, true);
+        injector::WriteMemory<float>(*hook::get_pattern<float*>("DB 44 24 48 FF 35", 0x13), fTrafficLightsShadowsIntensity, true);
 
     if (bIncreasePedsCarsShadowsDrawDistance)
     {
-        injector::WriteMemory<unsigned char>(0x00513AC2, 0x75u, true); //headlight on far distance
-        injector::WriteMemory<unsigned char>(0x0051388F, 0x75u, true); //shadow on far distance
-        injector::WriteMemory<unsigned char>(0x005394C6, 0x55u, true); //rgb
-        injector::WriteMemory<unsigned char>(0x005394C8, 0x55u, true);
-        injector::WriteMemory<unsigned char>(0x005394CA, 0x55u, true);
-        injector::WriteMemory<unsigned int>(0x537983, 0x008F2A00, true);
-        injector::MakeJMP(0x513CFF, 0x513D92); //ped shadows draw distance
+        injector::WriteMemory<unsigned char>(hook::get_pattern("74 0F 66 83 F9 25 74 09", 6), 0x75u, true); //headlight on far distance
+        injector::WriteMemory<unsigned char>(hook::get_pattern("DD DC 74 14 D9 05", 2), 0x75u, true); //shadow on far distance
+        auto rgb = hook::get_pattern<uint8_t>("6A 2D 6A 2D 6A 2D 50", 1);
+        for (auto offset : { 0, 2, 4 })
+            injector::WriteMemory<unsigned char>(rgb + offset, 0x55u, true);
+        injector::WriteMemory(hook::get_pattern("A1 ? ? ? ? 8D 94 24 14 02 00 00", 1), *hook::get_pattern<uint32_t>("DE D9 50 A1 ? ? ? ? 6A 00", 4), true);
+        injector::MakeJMP(hook::get_pattern("8D 7C 24 14 89 D8 8D 30", 0x41), hook::get_pattern("8B 44 24 08 D9 44 24 14", 4)); //ped shadows draw distance
     }
 
     auto cameraProcess = hook::get_pattern<uint8_t>("E8 ? ? ? ? E8 ? ? ? ? 84 C0 74 ? B9 ? ? ? ? E8 ? ? ? ? E8");
+    ViewDistance::InstallWaterRange(hook::get_pattern("D9 5C 24 68 D9 44 24 68 D8 C8", 4), 0x68);
     ViewDistance::InstallCamera(cameraProcess + 19);
     ViewDistance::InstallTimecycle(cameraProcess);
 
     // Detail distance: the 300 m the renderer draws non-LOD objects to
-    for (auto address : { 0x4A8AB1, 0x4A8AC6, 0x4A8AD9, 0x4A8B0E, 0x4A8B21, 0x4A8B34, 0x4A8B82, 0x4A8B97, 0x4A8BAA, 0x4A8BDF, 0x4A8BF2, 0x4A8C05,
-                          0x4A8DA6, 0x4AA391, 0x4AA3A6, 0x4AA3B9, 0x4AA3EE, 0x4AA401, 0x4AA414, 0x4AA462, 0x4AA477, 0x4AA48A, 0x4AA4BF, 0x4AA4D2,
-                          0x4AA4E5 })
-        injector::WriteMemory(address, &fMaxDrawDistanceForNormalObjects, true);
+    auto scanWorld = hook::get_pattern<uint8_t>("D9 5B 04 D9 44 24 30");
+    for (auto offset : { 0x26, 0x3B, 0x4E, 0x83, 0x96, 0xA9, 0xF7, 0x10C, 0x11F, 0x154, 0x167, 0x17A,
+                         0x31B })
+        injector::WriteMemory(scanWorld + offset, &fMaxDrawDistanceForNormalObjects, true);
+
+    auto requestObjects = hook::get_pattern<uint8_t>("D9 59 04 D9 44 24 30");
+    for (auto offset : { 0x26, 0x3B, 0x4E, 0x83, 0x96, 0xA9, 0xF7, 0x10C, 0x11F, 0x154, 0x167, 0x17A })
+        injector::WriteMemory(requestObjects + offset, &fMaxDrawDistanceForNormalObjects, true);
 
     if (bRandomExplosionEffects)
     {
@@ -515,83 +525,99 @@ void ApplyMemoryPatches()
 
 void GetMemoryAddresses()
 {
-    CModelInfo::GetModelInfo = (decltype(CModelInfo::GetModelInfo))0x50B860;
-    CTimer::m_snTimeInMilliseconds.SetAddress((unsigned int*)0x885B48);
+    CModelInfo::GetModelInfo = (decltype(CModelInfo::GetModelInfo))hook::get_pattern("8D 68 04 8B 74 24 24", -0x1F);
+    CTimer::m_snTimeInMilliseconds.SetAddress(*hook::get_pattern<unsigned int*>("81 3D ? ? ? ? D0 07 00 00", 2));
     CTimer::EffectsTime = &CTimer::m_snTimeInMilliseconds;
     CTrafficLights::LightForCars1 = &LocalTrafficLights::LightForCars1;
     CTrafficLights::LightForCars2 = &LocalTrafficLights::LightForCars2;
     CTrafficLights::FindTrafficLightType = &LocalTrafficLights::FindTrafficLightType;
-    CTimer::ms_fTimeStep.SetAddress((float*)0x8E2CB4);
-    TheCamera.SetAddress((CCamera*)0x6FACF8);
+    CTimer::ms_fTimeStep.SetAddress(*hook::get_pattern<float*>("D8 0D ? ? ? ? D8 E9 DD D1", 2));
+    TheCamera.SetAddress(*hook::get_pattern<CCamera*>("83 C4 0C B9 ? ? ? ? 53 E8", 4));
 
-    CWeather::Rain.SetAddress((float*)0x8E2BFC);
-    CWeather::Foggyness.SetAddress((float*)0x885AF4);
-    gpCoronaTexture = (RwTexture**)0x5FAF44;
+    CWeather::Rain.SetAddress(*hook::get_pattern<float*>("74 72 D9 05 ? ? ? ? D8 DA", 4));
+    CWeather::Foggyness.SetAddress(*hook::get_pattern<float*>("D8 1D ? ? ? ? 29 C3 DF E0", 2));
+    gpCoronaTexture = *hook::get_pattern<RwTexture**>("83 3C B5 ? ? ? ? 00 75 11", 3);
 
-    CSprite::CalcScreenCoorsMax = (decltype(CSprite::CalcScreenCoorsMax))0x51C3A0;
-    CSprite::FlushSpriteBuffer = (decltype(CSprite::FlushSpriteBuffer))0x51C520;
-    CSprite::RenderOneXLUSprite_Rotate_Aspect = (decltype(CSprite::RenderOneXLUSprite_Rotate_Aspect))0x51D110;
-    CSprite::RenderBufferedOneXLUSprite_Rotate_Aspect = (decltype(CSprite::RenderBufferedOneXLUSprite_Rotate_Aspect))0x51CCD0;
+    CSprite::CalcScreenCoorsMax = (decltype(CSprite::CalcScreenCoorsMax))hook::get_pattern("83 EC 18 8B 44 24 28", -0x9);
+    CSprite::FlushSpriteBuffer = (decltype(CSprite::FlushSpriteBuffer))hook::get_pattern("74 32 6A 00 6A 06 E8", -0x10);
+    CSprite::RenderOneXLUSprite_Rotate_Aspect = (decltype(CSprite::RenderOneXLUSprite_Rotate_Aspect))hook::get_pattern("8B 6C 24 5C 80 E4 05", -0x27);
+    CSprite::RenderBufferedOneXLUSprite_Rotate_Aspect = (decltype(CSprite::RenderBufferedOneXLUSprite_Rotate_Aspect))hook::get_pattern("D9 44 24 64 D9 44 24 48", -0xF);
 
 
-    CDraw::ms_fNearClipZ.SetAddress((float*)0x8E2DC4);
-    CDraw::ms_fFarClipZ.SetAddress((float*)0x9434F0);
+    CDraw::ms_fNearClipZ.SetAddress(*hook::get_pattern<float*>("D9 C4 D9 1D ? ? ? ? 31 C0", 4));
+    CDraw::ms_fFarClipZ.SetAddress(*hook::get_pattern<float*>("D9 C3 D9 1D ? ? ? ? D9 C4", 4));
 
-    CSprite::m_f2DNearScreenZ.SetAddress((float*)0x8F1ABC);
-    CSprite::m_f2DFarScreenZ.SetAddress((float*)0x8F2C94);
+    CSprite::m_f2DNearScreenZ.SetAddress(*hook::get_pattern<float*>("D8 25 ? ? ? ? DE C9 D8 0D", 2));
+    CSprite::m_f2DFarScreenZ.SetAddress(*hook::get_pattern<float*>("E8 ? ? ? ? D9 1D ? ? ? ? C3 00 00", 7));
 
-    Scene.SetAddress((CScene*)0x726768);
-    RwEngineInstance.SetAddress((RwGlobals**)0x661228);
+    Scene.SetAddress(*hook::get_pattern<CScene*>("85 C0 59 A3 ? ? ? ? 75 1C", 4));
+    RwEngineInstance.SetAddress(*hook::get_pattern<RwGlobals**>("8B 3D ? ? ? ? C1 E0 05 50", 2));
 
     DistantCarRenderer::bLegacyIm3D = true;
-    CWaterLevel::GetWaterLevelNoWaves = reinterpret_cast<decltype(CWaterLevel::GetWaterLevelNoWaves)>(0x555440);
+    CWaterLevel::GetWaterLevelNoWaves = (decltype(CWaterLevel::GetWaterLevelNoWaves))hook::get_pattern("8B 4C 24 08 D8 0D", -0x3E);
     DistantCarRenderer::fNightAmbient = .38f;
-    RwIm3DTransform = (decltype(RwIm3DTransform))0x5B6720;
-    RwIm3DRenderIndexedPrimitive = (decltype(RwIm3DRenderIndexedPrimitive))0x5B6820;
-    RwIm3DEnd = (decltype(RwIm3DEnd))0x5B67F0;
+    RwIm3DTransform = (decltype(RwIm3DTransform))injector::GetBranchDestination(hook::get_pattern("40 01 C0 50 68 ? ? ? ? E8", 9)).as_int();
+    RwIm3DRenderIndexedPrimitive = (decltype(RwIm3DRenderIndexedPrimitive))injector::GetBranchDestination(hook::get_pattern("6A 06 68 ? ? ? ? 6A 03 E8", 9)).as_int();
+    RwIm3DEnd = (decltype(RwIm3DEnd))injector::GetBranchDestination(hook::get_pattern("E8 ? ? ? ? 43 45 83 FB 05")).as_int();
 
     static int currArea = 0;
     CGame::currArea.SetAddress(&currArea);
 
-    CWorld::FindGroundZFor3DCoordCR = (decltype(CWorld::FindGroundZFor3DCoordCR))0x4B3AE0;
-    CClock::GetIsTimeInRange = (decltype(CClock::GetIsTimeInRange))0x473420;
+    CWorld::FindGroundZFor3DCoordCR = (decltype(CWorld::FindGroundZFor3DCoordCR))hook::get_pattern("50 E8 ? ? ? ? 83 C4 2C 84 C0 75 12", -0x41);
+    CClock::GetIsTimeInRange = (decltype(CClock::GetIsTimeInRange))hook::get_pattern("38 C1 77 14 38 0D", -0x8);
 
-    CClock::ms_nGameClockHours.SetAddress((uint8_t*)0x95CDA6);
-    CClock::ms_nGameClockMinutes.SetAddress((uint8_t*)0x95CDC8);
+    CClock::ms_nGameClockHours.SetAddress(*hook::get_pattern<uint8_t*>("77 14 38 0D ? ? ? ? 72 1F", 4));
+    CClock::ms_nGameClockMinutes.SetAddress(*hook::get_pattern<uint8_t*>("8A 44 24 08 A2 ? ? ? ? C3", 5));
 
-    CTimeCycle::m_fCurrentFarClip.SetAddress((float*)0x8F5FD8);
-    CTimeCycle::m_fCurrentFogStart.SetAddress((float*)0x8F1AE0);
+    CTimeCycle::m_fCurrentFarClip.SetAddress(*hook::get_pattern<float*>("D9 C1 D9 1D ? ? ? ? 8B 15", 4));
+    CTimeCycle::m_fCurrentFogStart.SetAddress(*hook::get_pattern<float*>("59 D9 98 88 00 00 00", -0xA));
 
-    CModelInfo::pp_modelInfoPtrs = (CBaseModelInfo***)(0x40394A + 3);
+    CModelInfo::pp_modelInfoPtrs = hook::get_pattern<CBaseModelInfo**>("8B 2C 85 ? ? ? ? 89 E9 8B 31", 3);
 
-    CModelInfo::Get2dEffect = (decltype(CModelInfo::Get2dEffect))0x4F6B00;
+    CModelInfo::Get2dEffect = (decltype(CModelInfo::Get2dEffect))hook::get_pattern("01 D0 C2 04 00 31 C0", -0xE);
 
-    CRenderer::ms_lodDistScale.SetAddress((float*)0x5F726C);
+    CRenderer::ms_lodDistScale.SetAddress(*hook::get_pattern<float*>("89 E9 D9 1D ? ? ? ? DD D8", 4));
 
-    CTimeCycle::m_fCurrentSpriteBrightness.SetAddress((float*)0x8F5FDC);
-    CTimeCycle::m_fCurrentSpriteSize.SetAddress((float*)0x8F1AA8);
-    GameLights::FOV.SetAddress((float*)0x5FBC6C);
-    RwRasterCreate = (decltype(RwRasterCreate))0x5AD930;
-    RwRasterLock = (decltype(RwRasterLock))0x5AD9D0;
-    RwRasterUnlock = (decltype(RwRasterUnlock))0x5AD6F0;
+    CTimeCycle::m_fCurrentSpriteBrightness.SetAddress(*hook::get_pattern<float*>("D8 0D ? ? ? ? 8D 44 24 60", 2));
+    CTimeCycle::m_fCurrentSpriteSize.SetAddress(*hook::get_pattern<float*>("8B 44 24 68 50 56 E9", 0x13));
+    GameLights::FOV.SetAddress(*hook::get_pattern<float*>("D8 0D ? ? ? ? 53 83 EC 20", 2));
+    RwRasterCreate = (decltype(RwRasterCreate))injector::GetBranchDestination(hook::get_pattern("6A 02 6A 00 55 56 E8", 6)).as_int();
+    // Through the engine's own tables: the wrappers around them are not the same code in every version of the game
+    RwRasterLock = [](RwRaster* raster, uint8_t level, int lockMode) -> uint8_t*
+    {
+        uint8_t* pixels = nullptr;
+        constexpr auto rwSTANDARDRASTERLOCK = 15;
+        auto lock = (int32_t(__cdecl*)(void*, void*, int32_t))RwEngineInstance->stdFunc[rwSTANDARDRASTERLOCK].func;
+        return lock(&pixels, raster, (level << 8) + lockMode) ? pixels : nullptr;
+    };
+    RwRasterUnlock = [](RwRaster* raster) -> RwRaster*
+    {
+        constexpr auto rwSTANDARDRASTERUNLOCK = 16;
+        auto unlock = (int32_t(__cdecl*)(void*, void*, int32_t))RwEngineInstance->stdFunc[rwSTANDARDRASTERUNLOCK].func;
+        unlock(nullptr, raster, 0);
+        return raster;
+    };
 
-    RwRenderStateSet = (decltype(RwRenderStateSet))0x5A43C0;
-    RwRenderStateGet = (decltype(RwRenderStateGet))0x5A4410;
-    RwIm2DRenderIndexedPrimitive = (decltype(RwIm2DRenderIndexedPrimitive))0x5A4440;
-    RwIm2DRenderPrimitive = (decltype(RwIm2DRenderPrimitive))0x5A4430;
+    RwRenderStateSet = (decltype(RwRenderStateSet))injector::GetBranchDestination(hook::get_pattern("C3 6A 00 6A 08 E8", 5)).as_int();
+    RwRenderStateGet = [](RwRenderState state, void* value) -> bool
+    {
+        return RwEngineInstance->dOpenDevice.fpRenderStateGet(state, value) != 0;
+    };
+    RwIm2DRenderIndexedPrimitive = (decltype(RwIm2DRenderIndexedPrimitive))injector::GetBranchDestination(hook::get_pattern("6A 04 68 ? ? ? ? 6A 03 E8", 9)).as_int();
+    RwIm2DRenderPrimitive = (decltype(RwIm2DRenderPrimitive))injector::GetBranchDestination(hook::get_pattern("6A 08 68 ? ? ? ? 6A 05 E8", 9)).as_int();
 
-    pHelis = (CHeli**)0x72CF50;
-    pNumRandomHelis = (int16_t*)0x95CCAA;
+    pHelis = *hook::get_pattern<CHeli**>("8B 1C 85 ? ? ? ? 8A 53 52", 3);
+    pNumRandomHelis = *hook::get_pattern<int16_t*>("66 FF 05 ? ? ? ? 6A 00 E8", 3);
 
-    CPointLights::AddLightWithoutEntity = (decltype(CPointLights::AddLightWithoutEntity))0x510790;
+    CPointLights::AddLightWithoutEntity = (decltype(CPointLights::AddLightWithoutEntity))hook::get_pattern("DD DB D9 44 24 28 BA", -0x13);
 
-    AddParticle = (decltype(AddParticle))0x50D140;
+    AddParticle = (decltype(AddParticle))hook::get_pattern("52 50 8B 44 24 2C 51", -0x35);
 
-    CTheZones::GetZoneInfoForTimeOfDay = (decltype(CTheZones::GetZoneInfoForTimeOfDay))0x4B6FB0;
+    CTheZones::GetZoneInfoForTimeOfDay = (decltype(CTheZones::GetZoneInfoForTimeOfDay))hook::get_pattern("57 8B 5C 24 2C E8", -0xC);
 
-    CStats::IndustrialPassed.SetAddress(0x8E2A68);
+    CStats::IndustrialPassed.SetAddress(*hook::get_pattern<int*>("BF ? ? ? ? 8D B3 C8 00 00 00", 1));
 
-    BuildingSwapArray = reinterpret_cast<CBuildingSwap*>(0x880E30);
+    BuildingSwapArray = *hook::get_pattern<CBuildingSwap*>("EB 12 39 95 ? ? ? ? 75 06", 4);
 }
 
 void Init()
