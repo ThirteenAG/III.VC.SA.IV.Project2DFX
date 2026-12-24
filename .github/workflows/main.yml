@@ -25,6 +25,7 @@ on:
           - 'gtavc'
           - 'gtasa'
           - 'gtaiv'
+          - 'mafia'
           - 'gtavcsps2'
           - 'gtalcsps2'
           - 'gtavcs'
@@ -105,6 +106,12 @@ jobs:
         archive: false
         path: data/IV.Project2DFX.zip
 
+    - name: Upload MafiaLodLights artifact
+      uses: actions/upload-artifact@v7
+      with:
+        archive: false
+        path: data/Mafia.Project2DFX.zip
+
     - name: Upload GTAVCS.PCSX2F.Project2DFX artifact
       uses: actions/upload-artifact@v7
       with:
@@ -147,6 +154,7 @@ jobs:
           'gtavc'     = @{ asset = 'data/VC.Project2DFX.zip';             doc = '.github/docs/vc.md' }
           'gtasa'     = @{ asset = 'data/SA.Project2DFX.zip';             doc = '.github/docs/sa.md' }
           'gtaiv'     = @{ asset = 'data/IV.Project2DFX.zip';             doc = '.github/docs/iv.md' }
+          'mafia'     = @{ asset = 'data/Mafia.Project2DFX.zip';          doc = '.github/docs/mafia.md' }
           'gtavcsps2' = @{ asset = 'data/GTAVCS.PCSX2F.Project2DFX.zip'; doc = '.github/docs/vcsps2.md' }
           'gtalcsps2' = @{ asset = 'data/GTALCS.PCSX2F.Project2DFX.zip'; doc = '.github/docs/lcsps2.md' }
           'gtavcs'    = @{ asset = 'data/GTAVCS.PPSSPP.Project2DFX.zip'; doc = '.github/docs/vcspsp.md' }
@@ -180,7 +188,7 @@ jobs:
         if ($results -match 'FAILED') { exit 1 }
 
     # The settings description inside each plugin, published to fusionfix.io (IIILodLights, VCLodLights, SALodLights,
-    # IVLodLights): dev on pushes to master, release for the games released above (the site checks the zip against
+    # IVLodLights, MafiaLodLights): dev on pushes to master, release for the games released above (the site checks the zip against
     # the release's asset). A refused upload only warns.
     - name: Publish the settings descriptions to fusionfix.io
       if: |
@@ -191,7 +199,7 @@ jobs:
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         RELEASE: ${{ github.event.inputs.release }}
-        FIXES: IIILodLights,VCLodLights,SALodLights,IVLodLights
+        FIXES: IIILodLights,VCLodLights,SALodLights,IVLodLights,MafiaLodLights
       run: |
         python -m pip install --quiet pefile==2024.8.26
         $failed = $false
@@ -202,7 +210,7 @@ jobs:
         }
         if ($env:RELEASE -and $env:RELEASE -ne 'none')
         {
-          $tags = if ($env:RELEASE -eq 'all') { 'gta3,gtavc,gtasa,gtaiv' } else { $env:RELEASE }
+          $tags = if ($env:RELEASE -eq 'all') { 'gta3,gtavc,gtasa,gtaiv,mafia' } else { $env:RELEASE }
           python .github/publish-settings.py --channel release --zips "data/*.Project2DFX.zip" --fixes $env:FIXES --tags $tags
           if ($LASTEXITCODE -ne 0) { $failed = $true }
         }

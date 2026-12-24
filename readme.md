@@ -56,6 +56,10 @@ III, Vice City and San Andreas offer separate Draw Distance and View Distance co
 
 <img src="https://cloud.githubusercontent.com/assets/4904157/17226189/d29cbfe2-5510-11e6-8283-44a50963d3db.jpeg" width="100%" alt="GTA IV">
 
+**Mafia: The City of Lost Heaven** — <a href="https://github.com/ThirteenAG/III.VC.SA.IV.Project2DFX/releases/tag/mafia">⬇ Download</a>
+
+<img src="https://raw.githubusercontent.com/ThirteenAG/III.VC.SA.IV.Project2DFX/refs/heads/master/.github/docs/videos/mafia_demo.webp" width="100%" alt="LOD coronas">
+
 **Grand Theft Auto: Liberty City Stories (PPSSPP)** — <a href="https://github.com/ThirteenAG/III.VC.SA.IV.Project2DFX/releases/tag/gtalcs">⬇ Download</a> · **(PCSX2F)** — <a href="https://github.com/ThirteenAG/III.VC.SA.IV.Project2DFX/releases/tag/gtalcsps2">⬇ Download</a>
 
 <img src="https://github.com/ThirteenAG/III.VC.SA.IV.Project2DFX/assets/4904157/56214234-5a21-4274-bc56-77b4fb94e346" width="100%" alt="GTA Liberty City Stories">
@@ -85,7 +89,7 @@ III, Vice City and San Andreas offer separate Draw Distance and View Distance co
 
 ## Installation
 
-1. Install the game's Fusion Fix ([GTA III](https://fusionfix.io/games/gta3/) · [Vice City](https://fusionfix.io/games/gtavc/) · [San Andreas](https://fusionfix.io/games/gtasa/)) or [GTAIV Fusion Fix](https://github.com/ThirteenAG/GTAIV.EFLC.FusionFix#readme) - they include the required [ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader).
+1. Install the game's Fusion Fix ([GTA III](https://fusionfix.io/games/gta3/) · [Vice City](https://fusionfix.io/games/gtavc/) · [San Andreas](https://fusionfix.io/games/gtasa/) · [Mafia](https://fusionfix.io/games/mafia/)) or [GTAIV Fusion Fix](https://github.com/ThirteenAG/GTAIV.EFLC.FusionFix#readme) - they include the required [ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader).
 2. Download the plugin for your game from the [Releases](https://github.com/ThirteenAG/III.VC.SA.IV.Project2DFX/releases) page.
 3. Put all the files into the `scripts` folder (`plugins` folder for GTA IV).
 4. Launch the game and enjoy the view.

@@ -1,0 +1,17 @@
+{
+  "plugin.name": "Project2DFX",
+  "page.lights": "Ferne Lichter",
+  "DistantLights": "Ferne Lichter",
+  "DistantLights.description": "Straßenlaternen und andere Lichter leuchten nachts weit über die Stadt.",
+  "TrafficLights": "Ferne Ampeln",
+  "TrafficLights.description": "Ampeln in der Ferne zeigen ihre jeweilige Farbe, bei Tag und bei Nacht.",
+  "DistantTraffic": "Ferner Verkehr",
+  "DistantTraffic.description": "Autos und Boote in der Ferne: nur ihre Lichter oder auch die Fahrzeuge.",
+  "DistantTraffic.off": "Aus",
+  "DistantTraffic.lights": "Lichter",
+  "DistantTraffic.vehicles": "Fahrzeuge",
+  "DistantLightSize": "Größe ferner Lichter",
+  "DistantLightSize.description": "Größe der fernen Lichter. 1 ist die Größe, für die Project2DFX gemacht ist.",
+  "DistantLightRange": "Reichweite ferner Lichter",
+  "DistantLightRange.description": "Bis zu welcher Entfernung die Lichter gezeichnet werden. 1 entspricht 1600 m."
+}

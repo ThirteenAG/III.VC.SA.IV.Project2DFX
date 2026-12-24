@@ -199,6 +199,10 @@ project "SALodLights"
    lightvolumeshader()
    settings(languages)
    setpaths("GTA_SAN_ANDREAS_DIR", "gta_sa.exe")
+project "MafiaLodLights"
+   includedirs { "includes/minidx8" }
+   settings(languages)
+   removefiles { "source/*.hpp", "source/*.ixx" }
 project "IVLodLights"
    settings(languages)
    removefiles { "source/*.hpp", "source/*.ixx" }

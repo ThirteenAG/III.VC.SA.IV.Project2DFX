@@ -1,0 +1,17 @@
+{
+  "plugin.name": "Project2DFX",
+  "page.lights": "遠くの光",
+  "DistantLights": "遠くの光",
+  "DistantLights.description": "夜、街灯などの光が街のはるか遠くまで輝きます。",
+  "TrafficLights": "遠くの信号機",
+  "TrafficLights.description": "遠くの信号機が、昼も夜もそのときの色で光ります。",
+  "DistantTraffic": "遠くの交通",
+  "DistantTraffic.description": "遠くの車と船：光だけ、または車両も表示します。",
+  "DistantTraffic.off": "オフ",
+  "DistantTraffic.lights": "光",
+  "DistantTraffic.vehicles": "車両",
+  "DistantLightSize": "遠くの光の大きさ",
+  "DistantLightSize.description": "遠くの光の大きさ。1はProject2DFX本来の大きさです。",
+  "DistantLightRange": "遠くの光の表示距離",
+  "DistantLightRange.description": "光を描画する距離。1は1600 mです。"
+}

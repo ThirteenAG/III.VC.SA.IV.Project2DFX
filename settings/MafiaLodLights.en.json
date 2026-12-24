@@ -1,0 +1,17 @@
+{
+  "plugin.name": "Project2DFX",
+  "page.lights": "Distant Lights",
+  "DistantLights": "Distant Lights",
+  "DistantLights.description": "Street lamps and other lights glow far across the city at night.",
+  "TrafficLights": "Distant Traffic Lights",
+  "TrafficLights.description": "Traffic lights far away show the colour they have at that moment, day and night.",
+  "DistantTraffic": "Distant Traffic",
+  "DistantTraffic.description": "Cars and boats far away: only their lights, or the vehicles too.",
+  "DistantTraffic.off": "Off",
+  "DistantTraffic.lights": "Lights",
+  "DistantTraffic.vehicles": "Vehicles",
+  "DistantLightSize": "Distant Light Size",
+  "DistantLightSize.description": "Size of the distant lights. 1 is the size Project2DFX was made with.",
+  "DistantLightRange": "Distant Light Range",
+  "DistantLightRange.description": "How far away the lights are still drawn. 1 is 1600 m."
+}

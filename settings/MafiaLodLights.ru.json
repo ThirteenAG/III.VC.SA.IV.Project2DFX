@@ -1,0 +1,17 @@
+{
+  "plugin.name": "Project2DFX",
+  "page.lights": "Далёкие огни",
+  "DistantLights": "Далёкие огни",
+  "DistantLights.description": "Ночью фонари и другие огни светятся далеко по всему городу.",
+  "TrafficLights": "Далёкие светофоры",
+  "TrafficLights.description": "Светофоры вдали показывают свой текущий цвет и днём, и ночью.",
+  "DistantTraffic": "Далёкий трафик",
+  "DistantTraffic.description": "Машины и лодки вдали: только их огни или ещё и сами машины.",
+  "DistantTraffic.off": "Выкл.",
+  "DistantTraffic.lights": "Огни",
+  "DistantTraffic.vehicles": "Машины",
+  "DistantLightSize": "Размер далёких огней",
+  "DistantLightSize.description": "Размер далёких огней. 1 — размер, под который сделан Project2DFX.",
+  "DistantLightRange": "Дальность далёких огней",
+  "DistantLightRange.description": "До какого расстояния рисуются огни. 1 — это 1600 м."
+}

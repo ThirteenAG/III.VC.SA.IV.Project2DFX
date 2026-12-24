@@ -1,0 +1,17 @@
+{
+  "plugin.name": "Project2DFX",
+  "page.lights": "Lumières lointaines",
+  "DistantLights": "Lumières lointaines",
+  "DistantLights.description": "Les réverbères et autres lumières brillent loin à travers la ville la nuit.",
+  "TrafficLights": "Feux de circulation lointains",
+  "TrafficLights.description": "Les feux de circulation au loin montrent leur couleur du moment, de jour comme de nuit.",
+  "DistantTraffic": "Circulation lointaine",
+  "DistantTraffic.description": "Voitures et bateaux au loin : seulement leurs lumières, ou aussi les véhicules.",
+  "DistantTraffic.off": "Désactivée",
+  "DistantTraffic.lights": "Lumières",
+  "DistantTraffic.vehicles": "Véhicules",
+  "DistantLightSize": "Taille des lumières lointaines",
+  "DistantLightSize.description": "Taille des lumières lointaines. 1 est la taille prévue par Project2DFX.",
+  "DistantLightRange": "Portée des lumières lointaines",
+  "DistantLightRange.description": "Jusqu'à quelle distance les lumières sont affichées. 1 correspond à 1600 m."
+}

@@ -55,9 +55,10 @@ copy /b/v/y "2DFXDataGrabber\iii_data\IIILodLights.dat" "IIILodLights\IIILodLigh
 7za a -tzip ".\VC.Project2DFX.zip"  ".\VCLodLights\*"       -x!*.pdb -x!*.db -x!*.ipdb -x!*.iobj -x!*.lib -x!*.exp -x!.gitkeep -xr!*.cfg
 7za a -tzip ".\SA.Project2DFX.zip"  ".\SALodLights\*"       -x!*.pdb -x!*.db -x!*.ipdb -x!*.iobj -x!*.lib -x!*.exp -x!.gitkeep -xr!*.cfg
 7za a -tzip ".\IV.Project2DFX.zip"  ".\IVLodLights\*"       -x!*.pdb -x!*.db -x!*.ipdb -x!*.iobj -x!*.lib -x!*.exp -x!.gitkeep -xr!*.cfg
+7za a -tzip ".\Mafia.Project2DFX.zip" ".\MafiaLodLights\*" -x!*.pdb -x!*.db -x!*.ipdb -x!*.iobj -x!*.lib -x!*.exp -x!.gitkeep -xr!*.cfg
 rem The settings file is written by the plugin on its first start (and by FusionFixHub or the site): never in the
 rem package, where an update would overwrite the player's settings. The old ini isn't read any more.
-for %%z in (III VC SA IV) do (
+for %%z in (III VC SA IV Mafia) do (
     7za l "%%z.Project2DFX.zip" | findstr /i /r "LodLights\.cfg LodLights\.ini" && (echo ERROR: %%z.Project2DFX.zip contains a settings file & exit /b 1)
 )
 rem the console plugins, laid out the way they are unpacked into the folder of the emulator

@@ -1,0 +1,17 @@
+{
+  "plugin.name": "Project2DFX",
+  "page.lights": "Luci distanti",
+  "DistantLights": "Luci distanti",
+  "DistantLights.description": "Di notte lampioni e altre luci brillano lontano attraverso la città.",
+  "TrafficLights": "Semafori distanti",
+  "TrafficLights.description": "I semafori lontani mostrano il colore del momento, di giorno e di notte.",
+  "DistantTraffic": "Traffico distante",
+  "DistantTraffic.description": "Auto e barche lontane: solo le loro luci, o anche i veicoli.",
+  "DistantTraffic.off": "Disattivato",
+  "DistantTraffic.lights": "Luci",
+  "DistantTraffic.vehicles": "Veicoli",
+  "DistantLightSize": "Dimensione delle luci distanti",
+  "DistantLightSize.description": "Dimensione delle luci distanti. 1 è la dimensione prevista da Project2DFX.",
+  "DistantLightRange": "Portata delle luci distanti",
+  "DistantLightRange.description": "Fino a che distanza vengono disegnate le luci. 1 corrisponde a 1600 m."
+}

@@ -1,0 +1,130 @@
+{
+  "format": "asi-settings",
+  "version": "1.0",
+  "plugin": {
+    "id": "MafiaLodLights",
+    "name": "@plugin.name",
+    "priority": 60,
+    "games": [
+      {
+        "name": "Mafia: The City of Lost Heaven",
+        "exe": [
+          "Game.exe"
+        ]
+      }
+    ]
+  },
+  "pages": [
+    {
+      "id": "lights",
+      "title": "@page.lights",
+      "section": "graphics"
+    }
+  ],
+  "settings": [
+    {
+      "id": "LIGHTS.DistantLights",
+      "type": "bool",
+      "default": 1,
+      "label": "@DistantLights",
+      "description": "@DistantLights.description",
+      "page": "lights",
+      "control": [
+        "switch",
+        "cycler"
+      ],
+      "presets": {
+        "vanilla": 0,
+        "recommended": 1,
+        "enhanced": 1
+      }
+    },
+    {
+      "id": "LIGHTS.TrafficLights",
+      "type": "bool",
+      "default": 1,
+      "label": "@TrafficLights",
+      "description": "@TrafficLights.description",
+      "page": "lights",
+      "control": [
+        "switch",
+        "cycler"
+      ],
+      "presets": {
+        "vanilla": 0,
+        "recommended": 1,
+        "enhanced": 1
+      }
+    },
+    {
+      "id": "LIGHTS.DistantTraffic",
+      "type": "choice",
+      "default": 2,
+      "choices": [
+        {
+          "value": 0,
+          "label": "@DistantTraffic.off"
+        },
+        {
+          "value": 1,
+          "label": "@DistantTraffic.lights"
+        },
+        {
+          "value": 2,
+          "label": "@DistantTraffic.vehicles"
+        }
+      ],
+      "label": "@DistantTraffic",
+      "description": "@DistantTraffic.description",
+      "page": "lights",
+      "control": [
+        "cycler"
+      ],
+      "presets": {
+        "vanilla": 0,
+        "recommended": 2,
+        "enhanced": 2
+      }
+    },
+    {
+      "id": "LIGHTS.DistantLightSize",
+      "type": "float",
+      "default": 1,
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05,
+      "decimals": 2,
+      "label": "@DistantLightSize",
+      "description": "@DistantLightSize.description",
+      "page": "lights",
+      "control": [
+        "slider",
+        "stepper"
+      ],
+      "enabledIf": {
+        "setting": "LIGHTS.DistantLights",
+        "equals": 1
+      }
+    },
+    {
+      "id": "LIGHTS.DistantLightRange",
+      "type": "float",
+      "default": 1,
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05,
+      "decimals": 2,
+      "label": "@DistantLightRange",
+      "description": "@DistantLightRange.description",
+      "page": "lights",
+      "control": [
+        "slider",
+        "stepper"
+      ],
+      "enabledIf": {
+        "setting": "LIGHTS.DistantLights",
+        "equals": 1
+      }
+    }
+  ]
+}
