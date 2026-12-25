@@ -18,7 +18,7 @@
 
 - **LOD Coronas** - street lamps, lit windows and other lights of the city glow at night from up to 1600 m away
 - **Distant Traffic Lights** - far traffic lights show the colour they have at that moment, day and night
-- **Distant Traffic** - cars on the streets and small boats on the river, as lights or as 3D vehicles
+- **Distant Traffic** - the game's own cars on the streets and motorboats on the river, as lights or as 3D vehicles
 - **Water Reflections** - distant lights are reflected in the river with the **Water** option of the Fusion Fix
 
 </td>
@@ -40,9 +40,9 @@
 
 <img src="https://raw.githubusercontent.com/ThirteenAG/III.VC.SA.IV.Project2DFX/refs/heads/master/.github/docs/videos/mafia_demo.webp" alt="LOD coronas">
 
-**Distant Traffic Lights and Traffic** - signals change and cars drive far down the avenue
+**Distant Traffic** - cars cross a bridge and motorboats pass under it, 250 m away
 
-<img src="https://raw.githubusercontent.com/ThirteenAG/III.VC.SA.IV.Project2DFX/refs/heads/master/.github/docs/videos/mafia_traffic.webp" alt="Distant traffic lights and traffic">
+<img src="https://raw.githubusercontent.com/ThirteenAG/III.VC.SA.IV.Project2DFX/refs/heads/master/.github/docs/videos/mafia_traffic.webp" alt="Distant traffic">
 
 </div>
 

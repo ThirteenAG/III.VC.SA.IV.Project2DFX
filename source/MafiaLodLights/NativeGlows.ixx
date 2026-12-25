@@ -8,10 +8,9 @@ module;
 #include <array>
 #include <atomic>
 #include <bit>
+#include <cfloat>
 #include <cmath>
 #include <cstdint>
-#include <map>
-#include <set>
 #include <span>
 #include <string_view>
 #include <unordered_map>
@@ -20,8 +19,6 @@ module;
 #include "injector/injector.hpp"
 #include "safetyhook.hpp"
 #include "rw.h"
-#include "../DistantCarMesh.hpp"
-#include "../DistantBoatMesh.hpp"
 #include "../DistantTraffic.hpp"
 #include "WaterCourses.hpp"
 
@@ -82,7 +79,7 @@ namespace
     IDirect3DDevice8** currentDevice;
     void (__stdcall* updateBounds)(uintptr_t);
     void (__thiscall* updateWorld)(uintptr_t);
-    SafetyHookMid passHook;
+    SafetyHookMid passHook, closeHook;
     std::atomic<bool> invalidate{ true };
     std::atomic<int> trafficMode{};
     std::atomic<bool> fixturesEnabled{}, signalsEnabled{};
@@ -507,9 +504,10 @@ namespace
     }
 
     // A small hot core in a soft halo that turns warmer outwards. Drawn at twice its brightness, so the core is white.
+    Microsoft::WRL::ComPtr<IDirect3DTexture8> glowTexture;
     IDirect3DTexture8* GlowTexture(IDirect3DDevice8* device)
     {
-        static Microsoft::WRL::ComPtr<IDirect3DTexture8> texture;
+        auto& texture = glowTexture;
         static IDirect3DDevice8* owner;
         if (owner == device && texture)
             return texture.Get();
@@ -543,23 +541,33 @@ namespace
         {
             device->GetVertexShader(&vertexShader);
             device->GetPixelShader(&pixelShader);
-            device->GetTexture(0, &texture);
             for (size_t i = 0; i < std::size(renderStates); ++i)
                 device->GetRenderState(renderStates[i], &renderValues[i]);
-            for (size_t i = 0; i < std::size(stageStates); ++i)
-                device->GetTextureStageState(0, stageStates[i], &stageValues[i]);
-            device->GetTextureStageState(1, D3DTSS_COLOROP, &secondStage);
+            for (DWORD stage = 0; stage < stages; ++stage)
+            {
+                device->GetTexture(stage, &textures[stage]);
+                for (size_t i = 0; i < std::size(stageStates); ++i)
+                    device->GetTextureStageState(stage, stageStates[i], &stageValues[stage][i]);
+            }
+            device->GetTextureStageState(2, D3DTSS_COLOROP, &thirdStage);
+            device->GetStreamSource(0, &corners, &stride);
+            device->GetIndices(&indices, &firstCorner);
         }
         ~DeviceStates()
         {
             for (size_t i = 0; i < std::size(renderStates); ++i)
                 device->SetRenderState(renderStates[i], renderValues[i]);
-            for (size_t i = 0; i < std::size(stageStates); ++i)
-                device->SetTextureStageState(0, stageStates[i], stageValues[i]);
-            device->SetTextureStageState(1, D3DTSS_COLOROP, secondStage);
-            device->SetTexture(0, texture.Get());
+            for (DWORD stage = 0; stage < stages; ++stage)
+            {
+                for (size_t i = 0; i < std::size(stageStates); ++i)
+                    device->SetTextureStageState(stage, stageStates[i], stageValues[stage][i]);
+                device->SetTexture(stage, textures[stage].Get());
+            }
+            device->SetTextureStageState(2, D3DTSS_COLOROP, thirdStage);
             device->SetPixelShader(pixelShader);
             device->SetVertexShader(vertexShader);
+            device->SetStreamSource(0, corners.Get(), stride);
+            device->SetIndices(indices.Get(), firstCorner);
         }
         DeviceStates(const DeviceStates&) = delete;
         DeviceStates& operator=(const DeviceStates&) = delete;
@@ -569,14 +577,19 @@ namespace
             D3DRS_CULLMODE, D3DRS_FOGENABLE, D3DRS_ALPHATESTENABLE, D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND, D3DRS_DESTBLEND,
             D3DRS_BLENDOP, D3DRS_SHADEMODE, D3DRS_COLORWRITEENABLE, D3DRS_STENCILENABLE, D3DRS_STENCILFUNC, D3DRS_STENCILREF,
             D3DRS_STENCILMASK, D3DRS_STENCILWRITEMASK, D3DRS_STENCILPASS, D3DRS_STENCILFAIL, D3DRS_STENCILZFAIL,
-            D3DRS_LIGHTING, D3DRS_SPECULARENABLE, D3DRS_CLIPPING };
+            D3DRS_LIGHTING, D3DRS_SPECULARENABLE, D3DRS_CLIPPING, D3DRS_ALPHAFUNC, D3DRS_ALPHAREF,
+            D3DRS_FOGTABLEMODE, D3DRS_FOGVERTEXMODE, D3DRS_TEXTUREFACTOR };
         static constexpr D3DTEXTURESTAGESTATETYPE stageStates[]{ D3DTSS_COLOROP, D3DTSS_COLORARG1, D3DTSS_COLORARG2, D3DTSS_ALPHAOP,
-            D3DTSS_ALPHAARG1, D3DTSS_TEXCOORDINDEX, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTSS_MINFILTER, D3DTSS_MAGFILTER,
+            D3DTSS_ALPHAARG1, D3DTSS_ALPHAARG2, D3DTSS_TEXCOORDINDEX, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTSS_MINFILTER, D3DTSS_MAGFILTER,
             D3DTSS_MIPFILTER, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV };
+        static constexpr DWORD stages = 2;
         IDirect3DDevice8* device;
-        DWORD vertexShader{}, pixelShader{}, secondStage{};
-        Microsoft::WRL::ComPtr<IDirect3DBaseTexture8> texture;
-        DWORD renderValues[std::size(renderStates)]{}, stageValues[std::size(stageStates)]{};
+        DWORD vertexShader{}, pixelShader{}, thirdStage{};
+        Microsoft::WRL::ComPtr<IDirect3DBaseTexture8> textures[stages];
+        Microsoft::WRL::ComPtr<IDirect3DVertexBuffer8> corners;
+        Microsoft::WRL::ComPtr<IDirect3DIndexBuffer8> indices;
+        UINT stride{}, firstCorner{};
+        DWORD renderValues[std::size(renderStates)]{}, stageValues[stages][std::size(stageStates)]{};
     };
 
     template<class T> void Draw(IDirect3DDevice8* device, const std::vector<T>& triangles)
@@ -638,6 +651,8 @@ namespace
             {
                 lights.clear();
                 glows.clear();
+                BuildRoads(0);
+                roadIdentity = 0;
                 cachedScene = cachedPlayer = cachedSector = 0;
                 invalidate.store(true);
             }
@@ -695,31 +710,37 @@ namespace
         if (signals)
             ProjectSignals(game, camera, night, view, fog ? fogStart : 10000.0f,
                            fog ? fogEnd - fogStart : 10000.0f, size, limit);
-        bodies.clear();
+        for (auto& batch : bodies)
+        {
+            batch.corners.clear();
+            batch.triangles.clear();
+            batch.runs.clear();
+        }
         if (mode)
         {
-            DWORD fogColor{};
-            device->GetRenderState(D3DRS_FOGCOLOR, &fogColor);
             ProjectTraffic(world,game,sector,camera,night,mode,view,fog ? fogStart : 10000.f,
-                           fog ? fogEnd-fogStart : 10000.f,size,limit,fogColor);
+                           fog ? fogEnd-fogStart : 10000.f,size,limit);
         }
-        if (glows.empty() && bodies.empty() && paneGlows.empty())
+        const bool anyBody = std::ranges::any_of(bodies, [](const BodyBatch& batch) { return !batch.triangles.empty(); });
+        if (glows.empty() && !anyBody && paneGlows.empty())
             return;
 
         auto* glow = GlowTexture(device);
         if (!glow)
             return;
         const DeviceStates states(device);
-        device->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
         device->SetPixelShader(0);
-        device->SetTexture(0, nullptr);
-        device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+        device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE2X);
         device->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
-        device->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+        device->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_TEXTURE);
         device->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
+        device->SetTextureStageState(0, D3DTSS_ALPHAARG2, D3DTA_TEXTURE);
+        device->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0);
+        device->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+        device->SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+        device->SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
         device->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
         device->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
-        device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
         device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
         device->SetRenderState(D3DRS_ZBIAS, 0);
         device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
@@ -732,31 +753,76 @@ namespace
         device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
         device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
         device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
-        device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
         device->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
         device->SetRenderState(D3DRS_SHADEMODE, D3DSHADE_GOURAUD);
-        if (!bodies.empty())
+        if (anyBody)
         {
+            device->SetVertexShader(bodyFormat);
+            device->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+            device->SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
+            device->SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
+            device->SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
+            device->SetTextureStageState(1, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+            device->SetTextureStageState(1, D3DTSS_COLORARG2, D3DTA_CURRENT);
+            device->SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_SELECTARG2);
+            device->SetTextureStageState(1, D3DTSS_ALPHAARG2, D3DTA_CURRENT);
+            device->SetTextureStageState(1, D3DTSS_TEXCOORDINDEX, 1);
+            device->SetTextureStageState(1, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+            device->SetTextureStageState(1, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+            device->SetTextureStageState(1, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+            device->SetTextureStageState(1, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
+            device->SetTextureStageState(2, D3DTSS_COLOROP, D3DTOP_DISABLE);
+            // The vertices bring their own fog
+            device->SetRenderState(D3DRS_FOGENABLE, fog);
+            device->SetRenderState(D3DRS_FOGTABLEMODE, D3DFOG_NONE);
+            device->SetRenderState(D3DRS_FOGVERTEXMODE, D3DFOG_NONE);
             device->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
             device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
-            Draw(device, bodies);
-            device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
-            device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+            // The gaps between the spokes of a wheel must not hide what is behind them
+            device->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE);
+            device->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
+            device->SetRenderState(D3DRS_ALPHAREF, 0);
+            for (const auto& batch : bodies)
+            {
+                if (batch.triangles.empty())
+                    continue;
+                device->SetTexture(0, batch.texture.Get());
+                device->SetTexture(1, batch.surroundings.Get());
+                device->SetTextureStageState(1, D3DTSS_COLOROP, batch.surroundings ? D3DTOP_BLENDFACTORALPHA : D3DTOP_DISABLE);
+                device->SetRenderState(D3DRS_TEXTUREFACTOR, static_cast<DWORD>(batch.shine * 255.0f) << 24);
+                for (size_t i = 0; i < batch.runs.size(); ++i)
+                {
+                    const auto from = batch.runs[i];
+                    const auto to = i + 1 < batch.runs.size() ? batch.runs[i + 1] : BodyBatch::Run{ batch.corners.size(), batch.triangles.size() };
+                    if (to.index > from.index)
+                        device->DrawIndexedPrimitiveUP(D3DPT_TRIANGLELIST, 0, static_cast<UINT>(to.corner - from.corner),
+                            static_cast<UINT>((to.index - from.index) / 3), batch.triangles.data() + from.index, D3DFMT_INDEX16,
+                            batch.corners.data() + from.corner, sizeof(BodyVertex));
+                }
+            }
         }
+        device->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+        device->SetRenderState(D3DRS_FOGENABLE, FALSE);
         device->SetVertexShader(glowFormat);
         device->SetTexture(0, glow);
-        device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE2X);
-        device->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_TEXTURE);
-        device->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0);
-        device->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
-        device->SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
-        device->SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+        device->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
         device->SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
         device->SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
         device->SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+        device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+        device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+        device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
         Draw(device, glows);
         DrawPanes(device);
     }
+}
+
+// The engine is about to give up the device, which has to go before the plugin does
+void ReleaseDeviceObjects(SafetyHookContext&)
+{
+    BuildRoads(0);
+    roadIdentity = 0;
+    glowTexture.Reset();
 }
 
 export void FindGlowRenderer(HMODULE engine)
@@ -769,6 +835,9 @@ export void FindGlowRenderer(HMODULE engine)
         nightOffset = *nightSetter.get_first<unsigned>(6);
     auto world = hook::pattern("8B 0D ? ? ? ? E8 ? ? ? ? EB ? A1 ? ? ? ? 8B 48 24 83 C1 4C E8");
     currentWorld = *world.get_first<uintptr_t*>(2);
+    // The cache of the models that the game loads, looked through where the traffic gets its cars. Its list starts 8 bytes in.
+    auto cars = hook::pattern("6A 09 50 8B 08 FF 51 ? 8B 56 7C 8B 0C AA 89 44 39 04 8B 56 7C 8B 0D");
+    modelCache = *cars.get_first<uintptr_t>(23) - 8;
     auto state = hook::module_pattern(engine, "C6 05 ? ? ? ? 01 89 35 ? ? ? ? 8B 8E 3C 01 00 00 89 0D ? ? ? ? 8B 8E 3C 01 00 00 41 89 8E 3C 01 00 00 8B C1 A3 ? ? ? ? 8B 8E 7C 01 00 00 85 C9 89 0D");
     currentScene = *state.get_first<uintptr_t*>(9);
     currentCamera = *state.get_first<uintptr_t*>(55);
@@ -779,6 +848,8 @@ export void FindGlowRenderer(HMODULE engine)
     auto depthFormats = hook::module_pattern(engine, "B9 4D 00 00 00 B8 47 00 00 00");
     injector::WriteMemory<uint32_t>(depthFormats.get_first(6), D3DFMT_D24S8, true);
     currentDevice = *pass.get_first<IDirect3DDevice8**>(28);
+    auto close = hook::module_pattern(engine, "53 33 DB 53 FF 15 ? ? ? ? F7 05 ? ? ? ? 00 00 10 00");
+    closeHook = safetyhook::create_mid(close.get_first(), ReleaseDeviceObjects);
     passHook = safetyhook::create_mid(pass.get_first(), Render, SafetyHookMid::StartDisabled);
 }
 

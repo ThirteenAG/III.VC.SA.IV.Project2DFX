@@ -49,7 +49,63 @@ struct VehicleAppearance
 DistantTraffic::Simulation<RoadGraph, VehicleAppearance, true> traffic;
 DistantTraffic::RealCars realCars;
 std::vector<std::pair<Point, Point>> ships;
-std::vector<Vertex> bodies;
+
+// A distant vehicle: the shape that the game itself shows of one of its models from far away, in metres,
+// with x to the right, y up from the road or the water and z ahead
+struct VehicleModel
+{
+    struct Corner
+    {
+        Point position, normal;
+        float u, v;
+        float glow;
+    };
+    struct Part
+    {
+        size_t batch;
+        bool twoSided;
+        std::vector<uint16_t> indices;
+    };
+    std::vector<Corner> corners;
+    std::vector<Part> parts;
+    std::vector<Point> headlamps, taillamps;
+};
+struct BodyVertex
+{
+    Vertex point;
+    DWORD fog;
+    float u, v, mirroredU, mirroredV;
+};
+constexpr DWORD bodyFormat = D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX2;
+// Everything that is drawn with one texture and, for the paint, one picture of the surroundings mirrored in it
+struct BodyBatch
+{
+    Microsoft::WRL::ComPtr<IDirect3DTexture8> texture, surroundings;
+    float shine;
+    std::vector<BodyVertex> corners;
+    std::vector<uint16_t> triangles;
+    // An index has 16 bits: where they no longer reach, the counting of the corners starts anew
+    struct Run
+    {
+        size_t corner, index;
+    };
+    std::vector<Run> runs;
+};
+std::vector<BodyBatch> bodies;
+// The colors of one car model
+struct CarType
+{
+    size_t first, count;
+};
+std::vector<VehicleModel> carModels;
+std::vector<CarType> carTypes;
+// Which car comes next on the game's own streets
+std::array<int, 100> carOrder;
+VehicleModel boatModel;
+bool boatRead;
+uintptr_t carPools;
+uintptr_t modelCache;
+
 // A course of the game's steamers through the harbor or the river, with room for a ship on it.
 // Small boats go up and down along it wherever a mission has the steamers.
 struct WaterRoute
@@ -61,7 +117,7 @@ struct WaterRoute
     {
         for (const auto& p : course)
         {
-            const CVector next{static_cast<float>(p[0]), static_cast<float>(p[1]), -7.1f};
+            const CVector next{static_cast<float>(p[0]), static_cast<float>(p[1]), -9.99f};
             if (!points.empty())
                 length += (next - points.back()).Magnitude();
             points.push_back(next);
@@ -100,6 +156,12 @@ void BuildRoads(uintptr_t roads)
     RoadGraph::links.clear();
     traffic.Clear();
     ships.clear();
+    carModels.clear();
+    carTypes.clear();
+    boatModel = {};
+    boatRead = false;
+    carPools = 0;
+    bodies.clear();
     lastSurvey = lastTrafficTick = 0;
     trafficDensity = 0;
     if (!roads)
@@ -169,6 +231,162 @@ void BuildRoads(uintptr_t roads)
     }
 }
 
+Point Turned(Point p, const float* m)
+{
+    return Difference(FramePoint(p, m), FramePoint({}, m));
+}
+
+void ReadMesh(uintptr_t frame, const auto& place, VehicleModel& model)
+{
+    // The last level of detail is the one for the greatest distance
+    const auto mesh = Field<uintptr_t>(frame, 480);
+    const auto level = Field<uintptr_t>(mesh, 12 + 4 * (Field<unsigned>(mesh, 8) - 1));
+    struct MeshVertex
+    {
+        Point position, normal;
+        float u, v;
+    };
+    using LockVertices = MeshVertex*(__stdcall*)(uintptr_t, unsigned);
+    using LockFaces = uint16_t*(__stdcall*)(uintptr_t);
+    using Unlock = void(__stdcall*)(uintptr_t);
+    const auto levelCalls = Field<uintptr_t*>(level, 0);
+    const auto* locked = reinterpret_cast<LockVertices>(levelCalls[1])(level, 1);
+    std::vector<MeshVertex> source(locked, locked + Field<unsigned>(level, 8));
+    reinterpret_cast<Unlock>(levelCalls[2])(level);
+
+    // The steering wheel and the like are smaller than a pixel
+    Point low{ FLT_MAX, FLT_MAX, FLT_MAX }, high{ -FLT_MAX, -FLT_MAX, -FLT_MAX };
+    const auto* matrix = &Field<float>(frame, 0x10);
+    for (auto& corner : source)
+    {
+        corner.position = place(FramePoint(corner.position, matrix), true);
+        corner.normal = place(Turned(corner.normal, matrix), false);
+        const float length = std::sqrt(Dot(corner.normal, corner.normal));
+        corner.normal = { corner.normal.x / length, corner.normal.y / length, corner.normal.z / length };
+        const auto& p = corner.position;
+        low = { std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z) };
+        high = { std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z) };
+    }
+    const auto size = Difference(high, low);
+    if (Dot(size, size) < 0.6f * 0.6f)
+        return;
+
+    for (auto group = Field<uintptr_t>(level, 28); group; group = Field<uintptr_t>(group, 12))
+    {
+        // A part that the game stops showing at a distance ends in a level without a material
+        const auto material = Field<uintptr_t>(group, 4);
+        const auto image = material ? Field<uintptr_t>(material, 12) : 0;
+        auto* texture = image ? Field<IDirect3DTexture8*>(image, 8) : nullptr;
+        if (!texture)
+            continue;
+        const bool mirror = (Field<unsigned>(material, 8) & 0x80700) == 0x80100;
+        auto* surroundings = mirror ? Field<IDirect3DTexture8*>(Field<uintptr_t>(material, 16), 8) : nullptr;
+        const float shine = mirror ? Field<float>(material, 0x3C) : 0.0f;
+        auto batch = std::ranges::find_if(bodies, [&](const BodyBatch& b)
+            { return b.texture.Get() == texture && b.surroundings.Get() == surroundings && b.shine == shine; });
+        if (batch == bodies.end())
+            batch = bodies.insert(bodies.end(), { texture, surroundings, shine });
+        auto& part = model.parts.emplace_back(static_cast<size_t>(batch - bodies.begin()), (Field<unsigned>(material, 8) & 0x10000000) != 0);
+        const auto groupCalls = Field<uintptr_t*>(group, 0);
+        const auto* faces = reinterpret_cast<LockFaces>(groupCalls[3])(group);
+        part.indices.assign(faces, faces + Field<unsigned>(group, 8) * 3);
+        reinterpret_cast<Unlock>(groupCalls[4])(group);
+        // The glass of the lamps has a light of its own
+        const float glow = Field<float>(material, 0x2C) * 2.0f;
+        std::vector<uint16_t> moved(source.size(), UINT16_MAX);
+        for (auto& index : part.indices)
+        {
+            if (moved[index] == UINT16_MAX)
+            {
+                moved[index] = static_cast<uint16_t>(model.corners.size());
+                const auto& from = source[index];
+                model.corners.push_back({ from.position, from.normal, from.u, from.v, glow });
+            }
+            index = moved[index];
+        }
+    }
+}
+
+void ReadVehicle(uintptr_t root, const auto& place, VehicleModel& model)
+{
+    auto pending = std::vector{ Field<uintptr_t>(root, 0x124) };
+    while (!pending.empty())
+    {
+        const auto frame = pending.back();
+        pending.pop_back();
+        if (!frame)
+            continue;
+        pending.push_back(Field<uintptr_t>(frame, 0x12C));
+        const auto type = Field<unsigned>(frame, 0x110);
+        // The people inside are models of their own
+        if (type == 9 || !(Field<unsigned>(frame, 0xAC) & 1))
+            continue;
+        pending.push_back(Field<uintptr_t>(frame, 0x124));
+        if (!(Field<unsigned>(frame, 0xAC) & 0x20))
+            updateWorld(frame);
+        if (type == 1)
+        {
+            if (Field<unsigned>(frame, 0x1D4) == 0x5F4A424F && Field<uintptr_t>(frame, 480))
+                ReadMesh(frame, place, model);
+            continue;
+        }
+        const auto* label = Field<const char*>(frame, 0x100);
+        const std::string_view name{ label ? label : "" };
+        const auto lamp = place(Field<Point>(frame, 0x40), true);
+        if (name.contains("LIGHTRE") && lamp.z > 0.0f)
+            model.headlamps.push_back(lamp);
+        else if ((name.contains("LIGHTBI") || name.contains("LIGHTBR")) && lamp.z < 0.0f)
+            model.taillamps.push_back(lamp);
+    }
+}
+
+// The game keeps the cars of its own traffic loaded for the whole mission, a pool of them for each model
+void ReadCars(uintptr_t streets)
+{
+    carPools = Field<uintptr_t>(streets, 0x7C);
+    const auto sizes = Field<uintptr_t>(streets, 0x80), names = Field<uintptr_t>(streets, 0x234);
+    carOrder = Field<std::array<int, 100>>(streets, 0x84);
+    carModels.clear();
+    carTypes.clear();
+    for (int type = 0; type < Field<int>(streets, 0x238); ++type)
+    {
+        // The pool goes through the colors in turn
+        const int colors = std::min(Field<int>(sizes, type * 4), Field<int>(names, type * 0x20 + 0x18));
+        carTypes.push_back({ carModels.size(), static_cast<size_t>(colors) });
+        for (int color = 0; color < colors; ++color)
+        {
+            const auto car = Field<uintptr_t>(Field<uintptr_t>(carPools, type * 4), color * 0x158 + 4);
+            if (!(Field<unsigned>(car, 0xAC) & 0x20))
+                updateWorld(car);
+            const auto side = Field<Point>(car, 0x10), up = Field<Point>(car, 0x20), ahead = Field<Point>(car, 0x30),
+                       origin = Field<Point>(car, 0x40);
+            const auto place = [&](Point p, bool position)
+            {
+                if (position)
+                    p = Difference(p, origin);
+                return Point{ Dot(p, side), Dot(p, up), Dot(p, ahead) };
+            };
+            ReadVehicle(car, place, carModels.emplace_back());
+        }
+    }
+}
+
+// The motorboat of the game lies along x with its bow at the negative end and floats a little below its middle.
+// The river would not hide what is under water, so the hull ends there.
+void ReadBoat()
+{
+    using Create = int(__thiscall*)(uintptr_t, const char*, uintptr_t*, uintptr_t, uintptr_t);
+    using Release = int(__stdcall*)(uintptr_t);
+    boatRead = true;
+    uintptr_t boat = 0;
+    reinterpret_cast<Create>(Field<uintptr_t*>(modelCache, 0)[2])(modelCache, "xclun.i3d", &boat, 0, 0);
+    if (!boat)
+        return;
+    const auto place = [](Point p, bool position) { return Point{ p.z, position ? std::max(p.y + .1f, 0.f) : p.y, -p.x }; };
+    ReadVehicle(boat, place, boatModel);
+    reinterpret_cast<Release>(Field<uintptr_t*>(boat, 0)[0])(boat);
+}
+
 void SurveyTraffic(uintptr_t sector, uintptr_t roads, uintptr_t game)
 {
     realCars.positions.clear();
@@ -176,24 +394,29 @@ void SurveyTraffic(uintptr_t sector, uintptr_t roads, uintptr_t game)
     RoadGraph::raisedBridges.clear();
     ambientColor = {};
     sunColor = {};
+    // Only the lights that reach outdoors: the inside of a building has an ambient light of its own
+    const auto lights = Field<uintptr_t*>(sector, 0x144);
+    for (const auto light : std::span(lights, Field<unsigned>(sector, 0x14C)))
+    {
+        if (!(Field<unsigned>(light, 0xAC) & 1))
+            continue;
+        const auto kind = Field<unsigned>(light, 0x154);
+        const float power = Field<float>(light, 0x158);
+        const auto color = Field<Point>(light, 0x15C);
+        const Point shine{color.x * power, color.y * power, color.z * power};
+        if (kind == 4)
+            ambientColor = {ambientColor.x + shine.x, ambientColor.y + shine.y, ambientColor.z + shine.z};
+        if (kind == 3)
+        {
+            sunColor = shine;
+            sunDirection = Field<Point>(light, 0x30);
+        }
+    }
     for (auto frame = Field<uintptr_t>(sector, 0x124); frame; frame = Field<uintptr_t>(frame, 0x12c))
     {
         if (!(Field<unsigned>(frame, 0xac) & 1))
             continue;
         auto type = Field<unsigned>(frame, 0x110);
-        if (type == 2)
-        {
-            auto kind = Field<unsigned>(frame, 0x154);
-            auto color = Field<Point>(frame, 0x15c);
-            float power = Field<float>(frame, 0x158);
-            if (kind == 4)
-                ambientColor = {color.x * power, color.y * power, color.z * power};
-            if (kind == 3)
-            {
-                sunColor = {color.x * power, color.y * power, color.z * power};
-                sunDirection = Field<Point>(frame, 0x30);
-            }
-        }
         if (type != 9)
             continue;
         auto* n = Field<const char*>(frame, 0x100);
@@ -219,6 +442,8 @@ void SurveyTraffic(uintptr_t sector, uintptr_t roads, uintptr_t game)
         const auto type = Field<int>(actor, 16);
         if (type == 4)
             realCars.positions.push_back(RoadPoint(Field<Point>(actor, 0x24)));
+        if (type == 12 && Field<uintptr_t>(actor, 0x7C) && Field<uintptr_t>(actor, 0x7C) != carPools)
+            ReadCars(actor);
         if (type == 20)
         {
             auto leaf = Field<uintptr_t>(actor, 0x68);
@@ -237,110 +462,94 @@ void SurveyTraffic(uintptr_t sector, uintptr_t roads, uintptr_t game)
             trafficDensity += std::max<int>(0, Field<int16_t>(cross, 28 + j * 52 + 16));
 }
 
-// A distant car or boat covers a few dozen pixels at most. Merging the vertices of each small cell
-// keeps its outline and drops the detail that would be finer than a pixel.
-struct DistantBody : DistantCarMesh::Geometry
+void VehicleBody(const VehicleModel& model, Point origin, CVector dir, Point eye, float fade, float fog,
+                 const float* matrix, const D3DVIEWPORT8& view)
 {
-    DistantBody(const DistantCarMesh::Geometry& full, float cell)
-    {
-        std::map<std::array<int, 6>, short> merged;
-        std::vector<short> remap;
-        std::vector<float> shared;
-        for (const auto& vertex : full.vertices)
-        {
-            auto at = [&](float value) { return static_cast<int>(std::floor(value / cell)); };
-            const auto& n = vertex.normal;
-            const float ax = std::abs(n.x), ay = std::abs(n.y), az = std::abs(n.z);
-            const int side = ax >= ay && ax >= az ? (n.x > 0 ? 0 : 1) : ay >= az ? (n.y > 0 ? 2 : 3) : (n.z > 0 ? 4 : 5);
-            const std::array<int, 6> key{ at(vertex.position.x), at(vertex.position.y), at(vertex.position.z), side,
-                                          static_cast<int>(vertex.material), static_cast<int>(vertex.color) };
-            auto [entry, added] = merged.try_emplace(key, static_cast<short>(vertices.size()));
-            if (added)
-            {
-                vertices.push_back(vertex);
-                shared.push_back(1.0f);
-            }
-            else
-            {
-                vertices[entry->second].position += vertex.position;
-                vertices[entry->second].normal += vertex.normal;
-                shared[entry->second] += 1.0f;
-            }
-            remap.push_back(entry->second);
-        }
-        for (size_t i = 0; i < vertices.size(); ++i)
-        {
-            vertices[i].position = vertices[i].position * (1.0f / shared[i]);
-            vertices[i].normal.Normalise();
-        }
-        std::set<std::array<short, 3>> known;
-        for (size_t i = 0; i + 2 < full.indices.size(); i += 3)
-        {
-            const std::array<short, 3> face{ remap[full.indices[i]], remap[full.indices[i + 1]], remap[full.indices[i + 2]] };
-            if (face[0] == face[1] || face[1] == face[2] || face[0] == face[2])
-                continue;
-            auto sorted = face;
-            std::sort(sorted.begin(), sorted.end());
-            if (known.insert(sorted).second)
-                for (short index : face)
-                    indices.push_back(index);
-        }
-    }
-};
-
-void VehicleBody(const DistantCarMesh::Geometry& mesh, Point origin, CVector dir, DWORD paint, float fade, float fog,
-                 DWORD fogColor, const float* matrix, const D3DVIEWPORT8& view)
-{
-    using namespace DistantCarMesh;
     const auto right = Point{dir.y, 0, -dir.x};
     const auto forward = EnginePoint(dir);
     // Everything that is the same for the whole vehicle is worked out once, in the vehicle's own space.
-    auto local = [&](Point v)
-    { return CVector(right.x * v.x + right.z * v.z, forward.x * v.x + forward.y * v.y + forward.z * v.z, v.y); };
-    const auto sun = local(sunDirection);
-    float across[4], along[4], up[4], base[4];
+    const Point sun{ Dot(right, sunDirection), sunDirection.y, Dot(forward, sunDirection) };
+    float across[4], up[4], along[4], base[4];
     for (int k = 0; k < 4; ++k)
     {
         across[k] = right.x * matrix[k] + right.z * matrix[k + 8];
-        along[k] = forward.x * matrix[k] + forward.y * matrix[k + 4] + forward.z * matrix[k + 8];
         up[k] = matrix[k + 4];
+        along[k] = forward.x * matrix[k] + forward.y * matrix[k + 4] + forward.z * matrix[k + 8];
         base[k] = origin.x * matrix[k] + origin.y * matrix[k + 4] + origin.z * matrix[k + 8] + matrix[k + 12];
     }
     const float ambient[3]{ ambientColor.x, ambientColor.y, ambientColor.z }, direct[3]{ sunColor.x, sunColor.y, sunColor.z };
-    float fogged[3];
-    for (int c = 0; c < 3; ++c)
-        fogged[c] = static_cast<float>((fogColor >> (16 - 8 * c)) & 255) * fog;
+    const DWORD clear = static_cast<DWORD>(255 * (1.f - fog)) << 24;
+    // The far away camera sees all of the vehicle from the same direction
+    const auto way = Difference(eye, origin);
+    const float distance = std::sqrt(Dot(way, way));
+    const Point toEye{ Dot(way, right) / distance, way.y / distance, Dot(way, forward) / distance };
     const DWORD alpha = static_cast<DWORD>(255 * fade) << 24;
     const float width = view.Width * .5f, height = view.Height * .5f, depth = view.MaxZ - view.MinZ;
     static std::vector<Vertex> projected;
-    projected.resize(mesh.vertices.size());
+    projected.resize(model.corners.size());
     for (size_t i = 0; i < projected.size(); ++i)
     {
-        const auto& v = mesh.vertices[i];
-        auto coord = [&](int k) { return v.position.x * across[k] + v.position.y * along[k] + v.position.z * up[k] + base[k]; };
+        const auto& v = model.corners[i].position;
+        auto coord = [&](int k) { return v.x * across[k] + v.y * up[k] + v.z * along[k] + base[k]; };
         const float w = coord(3);
         if (w < 1)
             return;
-        constexpr DWORD materials[]{0, 0x2C3E49, 0x171819, 0x878B8C, 0xC6B992, 0x80201B};
-        const DWORD color = v.material == Paint ? paint : v.material == BoatHull ? v.color : materials[v.material];
-        const float diffuse = std::max(0.f, -(v.normal.x * sun.x + v.normal.y * sun.y + v.normal.z * sun.z));
-        DWORD rgb = 0;
-        for (int c = 0; c < 3; ++c)
-        {
-            const int shift = 16 - 8 * c;
-            const float light = std::min(1.f, std::max(0.f, ambient[c] + direct[c] * diffuse));
-            rgb |= static_cast<DWORD>(static_cast<int>(static_cast<float>((color >> shift) & 255) * light * (1.f - fog) + fogged[c])) << shift;
-        }
         const float over = 1 / w;
         projected[i] = {view.X + (1 + coord(0) * over) * width - .5f, view.Y + (1 - coord(1) * over) * height - .5f,
-                        view.MinZ + coord(2) * over * depth, over, rgb | alpha};
+                        view.MinZ + coord(2) * over * depth, over, 0};
     }
-    for (auto index : mesh.indices)
-        bodies.push_back(projected[index]);
+    // Clockwise triangles face the camera, and the other way round in the mirror image of the water
+    const float mirrorSign = across[0] * (up[1] * along[3] - up[3] * along[1]) - across[1] * (up[0] * along[3] - up[3] * along[0]) +
+                             across[3] * (up[0] * along[1] - up[1] * along[0]) > 0.f ? 1.f : -1.f;
+    // Only the corners of the triangles that can be seen are lit
+    static std::vector<uint16_t> placed;
+    placed.assign(projected.size(), UINT16_MAX);
+    for (const auto& part : model.parts)
+    {
+        auto& batch = bodies[part.batch];
+        if (batch.runs.empty() || batch.corners.size() - batch.runs.back().corner + projected.size() > UINT16_MAX)
+            batch.runs.push_back({ batch.corners.size(), batch.triangles.size() });
+        auto put = [&](uint16_t index)
+        {
+            if (placed[index] == UINT16_MAX)
+            {
+                placed[index] = static_cast<uint16_t>(batch.corners.size() - batch.runs.back().corner);
+                const auto& v = model.corners[index];
+                const float diffuse = std::max(0.f, -Dot(v.normal, sun));
+                auto& corner = batch.corners.emplace_back(projected[index], clear, v.u, v.v, 0.f, 0.f);
+                // Half the light: the textures are drawn at twice their brightness, as the game does
+                corner.point.color = alpha;
+                for (int c = 0; c < 3; ++c)
+                {
+                    const float light = std::clamp((ambient[c] + direct[c] * diffuse + v.glow) * .5f, 0.f, 1.f);
+                    corner.point.color |= static_cast<DWORD>(static_cast<int>(255.f * light)) << (16 - 8 * c);
+                }
+                if (batch.surroundings)
+                {
+                    const float turn = 2.f * Dot(v.normal, toEye);
+                    const Point mirrored{ turn * v.normal.x - toEye.x, turn * v.normal.y - toEye.y, turn * v.normal.z - toEye.z };
+                    const float sphere = 1.f / std::sqrt(8.f * std::max(mirrored.y + 1.f, .001f));
+                    corner.mirroredU = .5f + (mirrored.x * right.x + mirrored.z * forward.x) * sphere;
+                    corner.mirroredV = .5f + (mirrored.x * right.z + mirrored.z * forward.z) * sphere;
+                }
+            }
+            batch.triangles.push_back(placed[index]);
+        };
+        for (size_t i = 0; i < part.indices.size(); i += 3)
+        {
+            const auto &a = projected[part.indices[i]], &b = projected[part.indices[i + 1]], &c = projected[part.indices[i + 2]];
+            const float area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+            if (area * mirrorSign <= 0.f && !part.twoSided)
+                continue;
+            put(part.indices[i]);
+            put(part.indices[i + 1]);
+            put(part.indices[i + 2]);
+        }
+    }
 }
 
 void ProjectTraffic(uintptr_t world, uintptr_t game, uintptr_t sector, uintptr_t camera, bool night, int mode,
-                    const D3DVIEWPORT8& view, float fogStart, float fogRange, float size, float limit, DWORD fogColor)
+                    const D3DVIEWPORT8& view, float fogStart, float fogRange, float size, float limit)
 {
     const auto roads = Field<uintptr_t>(world, 0x30);
     const auto tick = Field<unsigned>(game, 0x2b0c);
@@ -375,7 +584,7 @@ void ProjectTraffic(uintptr_t world, uintptr_t game, uintptr_t sector, uintptr_t
     }
     const auto* matrix = &Field<float>(camera, 0x1e4);
     const auto* proj = &Field<float>(camera, 0x1a4);
-    auto draw = [&](CVector location, CVector dir, bool boat, float opacity, unsigned paint)
+    auto draw = [&](const VehicleModel& model, CVector location, CVector dir, bool boat, float opacity)
     {
         auto p = EnginePoint(location);
         auto coord = [&](int i)
@@ -384,28 +593,23 @@ void ProjectTraffic(uintptr_t world, uintptr_t game, uintptr_t sector, uintptr_t
         if (w < 100 || w > limit || std::abs(coord(0)) > w * 1.04f || std::abs(coord(1)) > w * 1.04f)
             return;
         float dist = (RoadPoint(eye) - location).Magnitude();
-        float nearDistance = boat ? 120.f : 175.f;
+        // The game's own cars drive up to about 160 m away
+        const float nearDistance = boat ? 120.f : 160.f, nearFade = boat ? 90.f : 40.f;
         float fade =
-            opacity * std::clamp((dist - nearDistance) / 90.f, 0.f, 1.f) * std::clamp((limit - dist) / 100.f, 0.f, 1.f);
+            opacity * std::clamp((dist - nearDistance) / nearFade, 0.f, 1.f) * std::clamp((limit - dist) / 100.f, 0.f, 1.f);
         if (!boat)
             fade *= realCars.Fade(location);
         if (fade < .01f)
             return;
-        static const DistantBody carMesh(DistantCarMesh::Mesh(), 0.35f);
-        static const DistantBody boatMesh(DistantBoatMesh::Mesh(), 0.35f);
-        static constexpr DWORD paints[] = {0x454738, 0x383B40, 0x4B3030, 0x283831, 0x554838,
-                                           0x504E46, 0x293844, 0x333333, 0x595449, 0x3C4440};
-        // In the waves only the lamps of a far vehicle can be made out
+        // The water mirrors the view from below, where the banks and the bridges hide the cars but not their lamps
         const bool reflection = std::abs(proj[6]) > 0.0001f;
-        if (mode == 2 && (!reflection || w < 350.f))
-            VehicleBody(boat ? boatMesh : carMesh, p, dir,
-                        paints[paint % 10], fade, std::clamp((w - fogStart) / fogRange, 0.f, 1.f), fogColor, matrix,
-                        view);
+        if (mode == 2 && (!reflection || (boat && w < 350.f)))
+            VehicleBody(model, p, dir, eye, fade, std::clamp((w - fogStart) / fogRange, 0.f, 1.f), matrix, view);
         if (!night)
             return;
-        auto lamp = [&](float along, float across, float height, DWORD tint, float strength)
+        auto lamp = [&](Point at, DWORD tint, float strength)
         {
-            const Point lens{p.x + dir.x * along + dir.y * across, p.y + height, p.z + dir.y * along - dir.x * across};
+            const Point lens{p.x + dir.x * at.z + dir.y * at.x, p.y + at.y, p.z + dir.y * at.z - dir.x * at.x};
             auto scaled = [&](unsigned shift) { return static_cast<DWORD>(((tint >> shift) & 255) * strength) << shift; };
             Project({lens, 1, scaled(16) | scaled(8) | scaled(0)}, matrix, proj, view, fogStart, fogRange, size * .55f,
                     limit);
@@ -413,45 +617,48 @@ void ProjectTraffic(uintptr_t world, uintptr_t game, uintptr_t sector, uintptr_t
         const float facing = ((eye.x - p.x) * dir.x + (eye.z - p.z) * dir.y) / dist;
         if (boat)
         {
-            // A white light above the cabin seen from all around, red to port and green to starboard, each seen from
+            // A white light at the stern seen from all around, red to port and green to starboard, each seen from
             // ahead and from its own side
             const float side = ((eye.x - p.x) * dir.y - (eye.z - p.z) * dir.x) / dist;
             const float ahead = fade * std::clamp((facing + .4f) * 5.f, 0.f, 1.f);
-            lamp(-.5f, 0.f, 2.9f, 0xDDC79A, fade);
-            lamp(3.5f, -1.25f, 1.55f, 0x9B2416, ahead * std::clamp(.5f - side * 5.f, 0.f, 1.f));
-            lamp(3.5f, 1.25f, 1.55f, 0x1E8A3C, ahead * std::clamp(.5f + side * 5.f, 0.f, 1.f));
+            lamp({0.f, 1.4f, -3.f}, 0xDDC79A, fade);
+            lamp({-.6f, .7f, 2.2f}, 0x9B2416, ahead * std::clamp(.5f - side * 5.f, 0.f, 1.f));
+            lamp({.6f, .7f, 2.2f}, 0x1E8A3C, ahead * std::clamp(.5f + side * 5.f, 0.f, 1.f));
             return;
         }
         const float lampFade = fade * std::clamp(std::abs(facing) * 2.0f, 0.0f, 1.0f);
-        // Keep the lens just outside the sedan's bumper, as in the shared car renderer.
-        for (float across : {-.70f, .70f})
-            lamp(facing > 0.f ? 2.42f : -2.42f, across, .74f, facing > 0.f ? 0xDDBD8A : 0x9B2416, lampFade);
+        for (const auto& lens : facing > 0.f ? model.headlamps : model.taillamps)
+            lamp(lens, facing > 0.f ? 0xDDBD8A : 0x9B2416, lampFade);
     };
-    if (trafficDensity)
+    if (trafficDensity && !carModels.empty())
         for (const auto& car : traffic.cars)
         {
             if (!car.m_bActive)
                 continue;
             auto pos = traffic.RenderPosition(car);
             pos.z -= .55f;
-            draw(pos, traffic.RenderDirection(car), false, car.m_visual.fade, car.m_visual.paint);
+            // A car keeps its model and color for as long as it drives
+            const uint32_t key = (car.m_nCoronaId * 2654435761u) >> 12;
+            const auto& type = carTypes[carOrder[key % carOrder.size()]];
+            draw(carModels[type.first + key / carOrder.size() % type.count], pos, traffic.RenderDirection(car), false,
+                 car.m_visual.fade);
         }
     if (ships.empty())
         return;
-    static const std::array routes{WaterRoute(WaterCourses::upriver), WaterRoute(WaterCourses::downriver), WaterRoute(WaterCourses::harbor)};
-    constexpr float spacing = 320.f, speed = 4.f;
+    if (mode == 2 && !boatRead)
+        ReadBoat();
+    static const std::array routes{WaterRoute(WaterCourses::river), WaterRoute(WaterCourses::harbor)};
+    constexpr float spacing = 320.f, speed = 4.f, lane = 5.f;
     const float way = std::fmod(tick * .001f * speed, spacing * 1024.f);
     for (const auto& route : routes)
     {
-        // The river has a lane for each direction, the harbor's boats keep to the right of a single one
-        const int directions = &route == &routes.back() ? 2 : 1;
-        const float lane = directions == 2 ? 5.f : 0.f;
         const int count = static_cast<int>(route.length / spacing);
         const float loop = count * spacing;
-        for (int i = 0; i < count * directions; ++i)
+        for (int i = 0; i < count * 2; ++i)
         {
-            const float side = directions == 2 && i & 1 ? -1.f : 1.f;
-            const float start = (i / directions) * spacing + (i * 73 % 110);
+            // Boats go both ways and keep to the right
+            const float side = i & 1 ? -1.f : 1.f;
+            const float start = (i / 2) * spacing + (i * 73 % 110);
             float along = std::fmod(start + side * way, loop);
             if (along < 0.f)
                 along += loop;
@@ -467,7 +674,7 @@ void ProjectTraffic(uintptr_t world, uintptr_t game, uintptr_t sector, uintptr_t
             for (const auto& ship : ships)
                 opacity = std::min(opacity, std::clamp(((position - RoadPoint(ship.first)).Magnitude2D() - 70.f) / 30.f, 0.f, 1.f));
             if (opacity > 0.f)
-                draw(position, heading, true, opacity, i);
+                draw(boatModel, position, heading, true, opacity);
         }
     }
 }
