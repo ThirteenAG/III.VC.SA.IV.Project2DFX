@@ -155,7 +155,133 @@ Point EnginePoint(CVector p)
     return {p.x, p.z, p.y};
 }
 
-void BuildRoads(uintptr_t roads)
+struct MeshVertex
+{
+    Point position, normal;
+    float u, v;
+};
+using Unlock = void(__stdcall*)(uintptr_t);
+
+std::vector<MeshVertex> LevelCorners(uintptr_t level)
+{
+    using Lock = MeshVertex*(__stdcall*)(uintptr_t, unsigned);
+    const auto calls = Field<uintptr_t*>(level, 0);
+    const auto* locked = reinterpret_cast<Lock>(calls[1])(level, 1);
+    std::vector<MeshVertex> corners(locked, locked + Field<unsigned>(level, 8));
+    reinterpret_cast<Unlock>(calls[2])(level);
+    return corners;
+}
+
+std::vector<uint16_t> GroupFaces(uintptr_t group)
+{
+    using Lock = uint16_t*(__stdcall*)(uintptr_t);
+    const auto calls = Field<uintptr_t*>(group, 0);
+    const auto* locked = reinterpret_cast<Lock>(calls[3])(group);
+    std::vector<uint16_t> faces(locked, locked + Field<unsigned>(group, 8) * 3);
+    reinterpret_cast<Unlock>(calls[4])(group);
+    return faces;
+}
+
+// A place on a road to look for the ground at
+struct RoadSpot
+{
+    Point place;
+    size_t from, link;
+    bool ground;
+};
+
+// Some missions have the roads of the whole map, but the ground of only a part of it.
+// A road with nothing under it is taken out, and cars dissolve where the ground ends.
+void DropBareRoads(uintptr_t sector, std::vector<RoadSpot>& spots)
+{
+    constexpr float cell = 40.f;
+    Point low{ FLT_MAX, 0.f, FLT_MAX }, high{ -FLT_MAX, 0.f, -FLT_MAX };
+    for (const auto& spot : spots)
+    {
+        low = { std::min(low.x, spot.place.x), 0.f, std::min(low.z, spot.place.z) };
+        high = { std::max(high.x, spot.place.x), 0.f, std::max(high.z, spot.place.z) };
+    }
+    auto column = [&](float x) { return static_cast<int>(std::floor((x - low.x) / cell)); };
+    auto row = [&](float z) { return static_cast<int>(std::floor((z - low.z) / cell)); };
+    const int columns = column(high.x) + 1, rows = row(high.z) + 1;
+    std::vector<std::vector<RoadSpot*>> cells(columns * rows);
+    for (auto& spot : spots)
+        cells[row(spot.place.z) * columns + column(spot.place.x)].push_back(&spot);
+
+    auto cover = [&](Point a, Point b, Point c)
+    {
+        const float area = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+        if (std::abs(area) < .0001f)
+            return;
+        const int firstColumn = std::max(0, column(std::min({ a.x, b.x, c.x }))), lastColumn = std::min(columns - 1, column(std::max({ a.x, b.x, c.x })));
+        const int firstRow = std::max(0, row(std::min({ a.z, b.z, c.z }))), lastRow = std::min(rows - 1, row(std::max({ a.z, b.z, c.z })));
+        for (int z = firstRow; z <= lastRow; ++z)
+            for (int x = firstColumn; x <= lastColumn; ++x)
+                for (auto* spot : cells[z * columns + x])
+                {
+                    const auto& p = spot->place;
+                    const float u = ((p.x - a.x) * (c.z - a.z) - (c.x - a.x) * (p.z - a.z)) / area;
+                    const float v = ((b.x - a.x) * (p.z - a.z) - (p.x - a.x) * (b.z - a.z)) / area;
+                    if (u < -.001f || v < -.001f || u + v > 1.001f)
+                        continue;
+                    // The roads of the traffic run a little above or below the ground that they belong to
+                    const float height = a.y + (b.y - a.y) * u + (c.y - a.y) * v - p.y;
+                    if (height > -4.f && height < 3.f)
+                        spot->ground = true;
+                }
+    };
+    std::vector pending{ sector };
+    while (!pending.empty())
+    {
+        const auto frame = pending.back();
+        pending.pop_back();
+        if (!(Field<unsigned>(frame, 0xAC) & 1))
+            continue;
+        for (auto child = Field<uintptr_t>(frame, 0x124); child; child = Field<uintptr_t>(child, 0x12C))
+            pending.push_back(child);
+        if (Field<unsigned>(frame, 0x110) != 1)
+            continue;
+        // Ordinary meshes and the ones with light maps
+        const auto visual = Field<unsigned>(frame, 0x1D4);
+        if (visual != 0x5F4A424F && visual != 0x50414D4C)
+            continue;
+        const auto mesh = Field<uintptr_t>(frame, 480);
+        if (!mesh || !Field<unsigned>(mesh, 8))
+            continue;
+        if (!(Field<unsigned>(frame, 0xAC) & 0x20))
+            updateWorld(frame);
+        const auto level = Field<uintptr_t>(mesh, 12);
+        auto corners = LevelCorners(level);
+        // The engine moves the corners of what never moves to their places in the world
+        if (!(Field<unsigned>(frame, 0x1D8) & 0x40))
+            for (auto& corner : corners)
+                corner.position = FramePoint(corner.position, &Field<float>(frame, 0x10));
+        for (auto group = Field<uintptr_t>(level, 28); group; group = Field<uintptr_t>(group, 12))
+        {
+            const auto faces = GroupFaces(group);
+            for (size_t i = 0; i < faces.size(); i += 3)
+                cover(corners[faces[i]].position, corners[faces[i + 1]].position, corners[faces[i + 2]].position);
+        }
+    }
+
+    // Two neighboring places without ground are more than a gap between two meshes
+    for (size_t end = spots.size(); end;)
+    {
+        size_t begin = end - 1;
+        while (begin && spots[begin - 1].from == spots[end - 1].from && spots[begin - 1].link == spots[end - 1].link)
+            --begin;
+        bool bare = end - begin == 1 && !spots[begin].ground;
+        for (size_t i = begin + 1; i < end; ++i)
+            bare |= !spots[i - 1].ground && !spots[i].ground;
+        if (bare)
+            RoadGraph::links[spots[begin].from][spots[begin].link].lanes = 0;
+        end = begin;
+    }
+    for (auto& links : RoadGraph::links)
+        std::erase_if(links, [](const DistantTraffic::Edge& edge) { return !edge.lanes; });
+}
+
+void BuildRoads(uintptr_t roads, uintptr_t sector)
 {
     RoadGraph::links.clear();
     traffic.Clear();
@@ -177,6 +303,7 @@ void BuildRoads(uintptr_t roads)
     RoadGraph::links.resize(nc + nn);
     auto id = [&](uint16_t file) -> size_t { return file & 0x8000 ? nc + (file & 0x7fff) : file; };
     auto record = [&](size_t n) { return n < nc ? crossings.first + 236 * n : nodes.first + 24 * (n - nc); };
+    std::vector<RoadSpot> spots;
     for (size_t cross = 0; cross < nc; ++cross)
     {
         auto start = record(cross);
@@ -220,6 +347,10 @@ void BuildRoads(uintptr_t roads)
                 edge.speed = std::clamp(Field<float>(start, 16), 4.f, 20.f);
                 if (to == destination && Field<bool>(record(to), 12))
                     edge.signal = std::abs(dir.x) > std::abs(dir.y) ? 1 : 2;
+                const auto way = b - a;
+                const int count = std::max(1, static_cast<int>(way.Magnitude() / 10.f));
+                for (int i = 0; i < count; ++i)
+                    spots.emplace_back(EnginePoint(a + way * ((i + .5f) / count)), from, RoadGraph::links[from].size(), false);
                 RoadGraph::links[from].push_back(edge);
                 if (to < nc)
                     break;
@@ -233,6 +364,9 @@ void BuildRoads(uintptr_t roads)
             }
         }
     }
+    // The city is complete, but only the tiles near the camera are there
+    if (!CityOpen() && !spots.empty())
+        DropBareRoads(sector, spots);
 }
 
 Point Turned(Point p, const float* m)
@@ -245,18 +379,7 @@ void ReadMesh(uintptr_t frame, const auto& place, VehicleModel& model)
     // The last level of detail is the one for the greatest distance
     const auto mesh = Field<uintptr_t>(frame, 480);
     const auto level = Field<uintptr_t>(mesh, 12 + 4 * (Field<unsigned>(mesh, 8) - 1));
-    struct MeshVertex
-    {
-        Point position, normal;
-        float u, v;
-    };
-    using LockVertices = MeshVertex*(__stdcall*)(uintptr_t, unsigned);
-    using LockFaces = uint16_t*(__stdcall*)(uintptr_t);
-    using Unlock = void(__stdcall*)(uintptr_t);
-    const auto levelCalls = Field<uintptr_t*>(level, 0);
-    const auto* locked = reinterpret_cast<LockVertices>(levelCalls[1])(level, 1);
-    std::vector<MeshVertex> source(locked, locked + Field<unsigned>(level, 8));
-    reinterpret_cast<Unlock>(levelCalls[2])(level);
+    auto source = LevelCorners(level);
 
     // The steering wheel and the like are smaller than a pixel
     Point low{ FLT_MAX, FLT_MAX, FLT_MAX }, high{ -FLT_MAX, -FLT_MAX, -FLT_MAX };
@@ -291,10 +414,7 @@ void ReadMesh(uintptr_t frame, const auto& place, VehicleModel& model)
         if (batch == bodies.end())
             batch = bodies.insert(bodies.end(), { texture, surroundings, shine });
         auto& part = model.parts.emplace_back(static_cast<size_t>(batch - bodies.begin()), (Field<unsigned>(material, 8) & 0x10000000) != 0);
-        const auto groupCalls = Field<uintptr_t*>(group, 0);
-        const auto* faces = reinterpret_cast<LockFaces>(groupCalls[3])(group);
-        part.indices.assign(faces, faces + Field<unsigned>(group, 8) * 3);
-        reinterpret_cast<Unlock>(groupCalls[4])(group);
+        part.indices = GroupFaces(group);
         // The glass of the lamps has a light of its own
         const float glow = Field<float>(material, 0x2C) * 2.0f;
         std::vector<uint16_t> moved(source.size(), UINT16_MAX);
@@ -559,7 +679,7 @@ void ProjectTraffic(uintptr_t world, uintptr_t game, uintptr_t sector, uintptr_t
     const auto tick = Field<unsigned>(game, 0x2b0c);
     if (roadIdentity != roads || tick < lastTrafficTick)
     {
-        BuildRoads(roads);
+        BuildRoads(roads, sector);
         roadIdentity = roads;
     }
     if (!roads || RoadGraph::links.empty())
@@ -593,6 +713,9 @@ void ProjectTraffic(uintptr_t world, uintptr_t game, uintptr_t sector, uintptr_t
     // Nothing drives where the ground is not drawn: vehicles dissolve before they get there
     auto grounded = [&](CVector location, float dist)
     {
+        // With this little ground there is no room to come into view and to dissolve again
+        if (tiles && tileDistance < 260.f)
+            return 0.f;
         float left = farDistance - dist;
         if (tiles)
             left = std::min(left, tileDistance - std::max((tileCentre - location).Magnitude2D(), (RoadPoint(eye) - location).Magnitude2D()));

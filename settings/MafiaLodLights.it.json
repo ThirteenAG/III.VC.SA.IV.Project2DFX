@@ -13,5 +13,5 @@
   "DistantLightSize": "Dimensione delle luci distanti",
   "DistantLightSize.description": "Dimensione delle luci distanti. 1 è la dimensione prevista da Project2DFX.",
   "DistantLightRange": "Portata delle luci distanti",
-  "DistantLightRange.description": "Fino a che distanza vengono disegnate le luci. 1 corrisponde a 1600 m."
+  "DistantLightRange.description": "Fino a che distanza vengono disegnate le luci. 1 corrisponde a 1600 m, ma mai oltre la distanza visiva."
 }

@@ -13,5 +13,5 @@
   "DistantLightSize": "Размер далёких огней",
   "DistantLightSize.description": "Размер далёких огней. 1 — размер, под который сделан Project2DFX.",
   "DistantLightRange": "Дальность далёких огней",
-  "DistantLightRange.description": "До какого расстояния рисуются огни. 1 — это 1600 м."
+  "DistantLightRange.description": "До какого расстояния рисуются огни. 1 — это 1600 м, но не дальше дальности прорисовки."
 }

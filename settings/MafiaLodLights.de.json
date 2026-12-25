@@ -13,5 +13,5 @@
   "DistantLightSize": "Größe ferner Lichter",
   "DistantLightSize.description": "Größe der fernen Lichter. 1 ist die Größe, für die Project2DFX gemacht ist.",
   "DistantLightRange": "Reichweite ferner Lichter",
-  "DistantLightRange.description": "Bis zu welcher Entfernung die Lichter gezeichnet werden. 1 entspricht 1600 m."
+  "DistantLightRange.description": "Bis zu welcher Entfernung die Lichter gezeichnet werden. 1 entspricht 1600 m, aber nie weiter als die Sichtweite."
 }

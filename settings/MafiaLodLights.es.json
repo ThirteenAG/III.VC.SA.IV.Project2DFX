@@ -13,5 +13,5 @@
   "DistantLightSize": "Tamaño de las luces lejanas",
   "DistantLightSize.description": "Tamaño de las luces lejanas. 1 es el tamaño para el que se hizo Project2DFX.",
   "DistantLightRange": "Alcance de las luces lejanas",
-  "DistantLightRange.description": "Hasta qué distancia se dibujan las luces. 1 son 1600 m."
+  "DistantLightRange.description": "Hasta qué distancia se dibujan las luces. 1 son 1600 m, pero nunca más allá de la distancia de dibujado."
 }

@@ -13,5 +13,5 @@
   "DistantLightSize": "Taille des lumières lointaines",
   "DistantLightSize.description": "Taille des lumières lointaines. 1 est la taille prévue par Project2DFX.",
   "DistantLightRange": "Portée des lumières lointaines",
-  "DistantLightRange.description": "Jusqu'à quelle distance les lumières sont affichées. 1 correspond à 1600 m."
+  "DistantLightRange.description": "Jusqu'à quelle distance les lumières sont affichées. 1 correspond à 1600 m, mais jamais au-delà de la distance d'affichage."
 }

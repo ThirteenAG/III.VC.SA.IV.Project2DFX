@@ -16,7 +16,7 @@
 <tr>
 <td width="58%" valign="middle">
 
-- **LOD Coronas** - street lamps, lit windows and other lights of the city glow at night from up to 1600 m away
+- **LOD Coronas** - street lamps, lit windows and other lights of the city glow at night as far as the city is drawn, up to 1600 m with the **Draw Distance** option of the Fusion Fix
 - **Distant Traffic Lights** - far traffic lights show the colour they have at that moment, day and night
 - **Distant Traffic** - the game's own cars on the streets and motorboats on the river, as lights or as 3D vehicles
 - **Water Reflections** - distant lights are reflected in the river with the **Water** option of the Fusion Fix
@@ -82,7 +82,7 @@ The settings are in the game under **Options > Plugins**, in FusionFixHub, or in
 | Distant Traffic Lights | Traffic lights far away show the colour they have at that moment, day and night | off · on · on |
 | Distant Traffic | Cars and boats far away: off, only their lights, or the vehicles too | off · vehicles · vehicles |
 | Distant Light Size | Size of the distant lights, 0.25 to 3 | 1 |
-| Distant Light Range | How far away the lights are still drawn, 0.25 to 3; 1 is 1600 m | 1 |
+| Distant Light Range | How far away the lights are still drawn, 0.25 to 3; 1 is 1600 m, but never farther than the draw distance | 1 |
 
 </details>
 

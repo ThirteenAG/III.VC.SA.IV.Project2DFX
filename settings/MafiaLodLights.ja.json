@@ -13,5 +13,5 @@
   "DistantLightSize": "遠くの光の大きさ",
   "DistantLightSize.description": "遠くの光の大きさ。1はProject2DFX本来の大きさです。",
   "DistantLightRange": "遠くの光の表示距離",
-  "DistantLightRange.description": "光を描画する距離。1は1600 mです。"
+  "DistantLightRange.description": "光を描画する距離。1は1600 mですが、描画距離より遠くには描画されません。"
 }

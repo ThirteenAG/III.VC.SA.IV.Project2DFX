@@ -651,7 +651,7 @@ namespace
             {
                 lights.clear();
                 glows.clear();
-                BuildRoads(0);
+                BuildRoads(0, 0);
                 roadIdentity = 0;
                 cachedScene = cachedPlayer = cachedSector = 0;
                 invalidate.store(true);
@@ -827,7 +827,7 @@ void WatchTiles(SafetyHookContext& regs)
 // The engine is about to give up the device, which has to go before the plugin does
 void ReleaseDeviceObjects(SafetyHookContext&)
 {
-    BuildRoads(0);
+    BuildRoads(0, 0);
     roadIdentity = 0;
     glowTexture.Reset();
 }

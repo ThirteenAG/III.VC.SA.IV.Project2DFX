@@ -13,5 +13,5 @@
   "DistantLightSize": "Distant Light Size",
   "DistantLightSize.description": "Size of the distant lights. 1 is the size Project2DFX was made with.",
   "DistantLightRange": "Distant Light Range",
-  "DistantLightRange.description": "How far away the lights are still drawn. 1 is 1600 m."
+  "DistantLightRange.description": "How far away the lights are still drawn. 1 is 1600 m, but never farther than the draw distance."
 }
