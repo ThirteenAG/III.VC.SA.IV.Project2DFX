@@ -105,6 +105,10 @@ VehicleModel boatModel;
 bool boatRead;
 uintptr_t carPools;
 uintptr_t modelCache;
+// The city is made of tiles, each with its streets and houses. The game draws every tile that is less than this far
+// from the place where it last looked for them.
+CVector tileCentre{};
+float tileDistance{};
 
 // A course of the game's steamers through the harbor or the river, with room for a ship on it.
 // Small boats go up and down along it wherever a mission has the steamers.
@@ -584,6 +588,16 @@ void ProjectTraffic(uintptr_t world, uintptr_t game, uintptr_t sector, uintptr_t
     }
     const auto* matrix = &Field<float>(camera, 0x1e4);
     const auto* proj = &Field<float>(camera, 0x1a4);
+    const float farDistance = Field<float>(camera, 0x148);
+    const bool tiles = CityOpen();
+    // Nothing drives where the ground is not drawn: vehicles dissolve before they get there
+    auto grounded = [&](CVector location, float dist)
+    {
+        float left = farDistance - dist;
+        if (tiles)
+            left = std::min(left, tileDistance - std::max((tileCentre - location).Magnitude2D(), (RoadPoint(eye) - location).Magnitude2D()));
+        return std::clamp(left / 60.f, 0.f, 1.f);
+    };
     auto draw = [&](const VehicleModel& model, CVector location, CVector dir, bool boat, float opacity)
     {
         auto p = EnginePoint(location);
@@ -597,6 +611,7 @@ void ProjectTraffic(uintptr_t world, uintptr_t game, uintptr_t sector, uintptr_t
         const float nearDistance = boat ? 120.f : 160.f, nearFade = boat ? 90.f : 40.f;
         float fade =
             opacity * std::clamp((dist - nearDistance) / nearFade, 0.f, 1.f) * std::clamp((limit - dist) / 100.f, 0.f, 1.f);
+        fade *= grounded(location, dist);
         if (!boat)
             fade *= realCars.Fade(location);
         if (fade < .01f)

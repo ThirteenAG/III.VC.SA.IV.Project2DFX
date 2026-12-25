@@ -79,7 +79,7 @@ namespace
     IDirect3DDevice8** currentDevice;
     void (__stdcall* updateBounds)(uintptr_t);
     void (__thiscall* updateWorld)(uintptr_t);
-    SafetyHookMid passHook, closeHook;
+    SafetyHookMid passHook, closeHook, tileHook;
     std::atomic<bool> invalidate{ true };
     std::atomic<int> trafficMode{};
     std::atomic<bool> fixturesEnabled{}, signalsEnabled{};
@@ -817,6 +817,13 @@ namespace
     }
 }
 
+// The game asks for every tile of the city whether it is near enough to be drawn
+void WatchTiles(SafetyHookContext& regs)
+{
+    tileCentre = { Field<float>(regs.esp, 8), Field<float>(regs.esp, 12), 0.0f };
+    tileDistance = Field<float>(regs.esp, 16);
+}
+
 // The engine is about to give up the device, which has to go before the plugin does
 void ReleaseDeviceObjects(SafetyHookContext&)
 {
@@ -838,6 +845,8 @@ export void FindGlowRenderer(HMODULE engine)
     // The cache of the models that the game loads, looked through where the traffic gets its cars. Its list starts 8 bytes in.
     auto cars = hook::pattern("6A 09 50 8B 08 FF 51 ? 8B 56 7C 8B 0C AA 89 44 39 04 8B 56 7C 8B 0D");
     modelCache = *cars.get_first<uintptr_t>(23) - 8;
+    auto tile = hook::pattern("8B 44 24 04 83 EC 18 55 8B E9 8D 0C C5 00 00 00 00 56 2B C8 57 8B 7D 04 8D 34 88 C1 E6 02");
+    tileHook = safetyhook::create_mid(tile.get_first(), WatchTiles, SafetyHookMid::StartDisabled);
     auto state = hook::module_pattern(engine, "C6 05 ? ? ? ? 01 89 35 ? ? ? ? 8B 8E 3C 01 00 00 89 0D ? ? ? ? 8B 8E 3C 01 00 00 41 89 8E 3C 01 00 00 8B C1 A3 ? ? ? ? 8B 8E 7C 01 00 00 85 C9 89 0D");
     currentScene = *state.get_first<uintptr_t*>(9);
     currentCamera = *state.get_first<uintptr_t*>(55);
@@ -863,6 +872,10 @@ export void SetExtendedGlows(bool fixtures, bool signals, int mode)
         (void)passHook.enable();
     else
         (void)passHook.disable();
+    if (mode)
+        (void)tileHook.enable();
+    else
+        (void)tileHook.disable();
 }
 
 export void SetGlowScales(float size, float distance)
