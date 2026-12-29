@@ -484,6 +484,16 @@ void ApplyMemoryPatches()
     if (fTrafficLightsShadowsIntensity)
         injector::WriteMemory<float>(*hook::get_pattern<float*>("DB 44 24 48 FF 35", 0x13), fTrafficLightsShadowsIntensity, true);
 
+    // Ped shadows: full strength up to 6.5 m, gone at 13 m; both times ShadowDistance
+    {
+        ProtectedGameRef<float> squaredRange(*hook::get_pattern<float*>("8D 7C 24 14 89 D8 8D 30", 0x35));
+        squaredRange = squaredRange * fShadowDistance * fShadowDistance;
+        ProtectedGameRef<float> fadeStart(*hook::get_pattern<float*>("D8 1D ? ? ? ? DF E0 80 E4 05 80 FC 01 75 08 66 A1", 2));
+        fadeStart = fadeStart * fShadowDistance;
+        ProtectedGameRef<float> fadeRate(*hook::get_pattern<float*>("D9 C0 D8 25 ? ? ? ? 0F BF 05 ? ? ? ? D8 0D", 17));
+        fadeRate = fadeRate / fShadowDistance;
+    }
+
     if (bIncreasePedsCarsShadowsDrawDistance)
     {
         injector::WriteMemory<unsigned char>(hook::get_pattern("74 0F 66 83 F9 25 74 09", 6), 0x75u, true); //headlight on far distance
@@ -492,7 +502,6 @@ void ApplyMemoryPatches()
         for (auto offset : { 0, 2, 4 })
             injector::WriteMemory<unsigned char>(rgb + offset, 0x55u, true);
         injector::WriteMemory(hook::get_pattern("A1 ? ? ? ? 8D 94 24 14 02 00 00", 1), *hook::get_pattern<uint32_t>("DE D9 50 A1 ? ? ? ? 6A 00", 4), true);
-        injector::MakeJMP(hook::get_pattern("8D 7C 24 14 89 D8 8D 30", 0x41), hook::get_pattern("8B 44 24 08 D9 44 24 14", 4)); //ped shadows draw distance
     }
 
     auto cameraProcess = hook::get_pattern<uint8_t>("E8 ? ? ? ? E8 ? ? ? ? 84 C0 74 ? B9 ? ? ? ? E8 ? ? ? ? E8");

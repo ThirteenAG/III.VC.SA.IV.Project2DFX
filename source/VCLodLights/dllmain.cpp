@@ -477,10 +477,18 @@ void ApplyMemoryPatches()
             injector::WriteMemory(displayTrafficLights + offset + 2, &fTrafficLightsShadowsIntensity, true);
     }
 
+    // Ped shadows: full strength up to 6.5 m, gone at 13 m; both times ShadowDistance
+    {
+        ProtectedGameRef<float> squaredRange(*hook::get_pattern<float*>("A5 D9 44 24 14 BF", 0x29));
+        squaredRange = squaredRange * fShadowDistance * fShadowDistance;
+        ProtectedGameRef<float> fadeStart(*hook::get_pattern<float*>("D8 1D ? ? ? ? DF E0 80 E4 05 80 FC 01 75 08 66 A1", 2));
+        fadeStart = fadeStart * fShadowDistance;
+        ProtectedGameRef<float> fadeRate(*hook::get_pattern<float*>("D9 C0 D8 25 ? ? ? ? 0F BF 05 ? ? ? ? D8 0D ? ? ? ? 89 44 24 08 D8 2D", 17));
+        fadeRate = fadeRate / fShadowDistance;
+    }
+
     if (bIncreasePedsCarsShadowsDrawDistance)
     {
-        injector::MakeJMP(hook::get_pattern("A5 D9 44 24 14 BF", 0x35), hook::get_pattern("8B 44 24 08 D9 44 24 10", 4), true); //ped shadows draw distance
-
         //Car Shadows
         injector::WriteMemory<unsigned char>(hook::get_pattern("DE C1 D9 46 08 DD DC", 0x31), 0x85u, true); //headlight twitching fix
         injector::WriteMemory<unsigned char>(hook::get_pattern("74 0F 66 83 FF 25 74 09", 6), 0x75u, true); //headlight on far distance
